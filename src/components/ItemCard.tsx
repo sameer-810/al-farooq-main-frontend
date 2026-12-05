@@ -1,0 +1,195 @@
+import { StyleSheet, View } from 'react-native';
+
+import { hasHalf, startingPrice, variantsOf, type MenuItem, type PriceList } from '../data/menu';
+import { colors, radius, shadow } from '../theme';
+import { formatRupees } from '../utils/format';
+import { PressScale } from './AppButton';
+import { FoodImage } from './FoodImage';
+import { FoodMark } from './FoodMark';
+import { Icon } from './Icon';
+import { Txt } from './Txt';
+
+interface Props {
+  item: MenuItem;
+  onPress: () => void;
+  /** 'row' = picture left (phones). 'tile' = picture on top (tablet grid). */
+  layout: 'row' | 'tile';
+  /** How many of this item are already in the cart. */
+  inCart?: number;
+  /** AC tables show AC prices. */
+  list: PriceList;
+}
+
+function Marks({ item }: { item: MenuItem }) {
+  const vs = variantsOf(item).filter((v) => v !== 'regular');
+  if (vs.length === 0) return null;
+  return (
+    <View style={styles.marks}>
+      {vs.map((v) => (
+        <FoodMark key={v} variant={v} size={15} />
+      ))}
+    </View>
+  );
+}
+
+function PriceRow({ item, multi, list }: { item: MenuItem; multi: boolean; list: PriceList }) {
+  return (
+    <View style={styles.priceRow}>
+      {/* A price-only tile already shows its price as the title. */}
+      {item.priceTitle ? (
+        <Txt size={12} color={colors.muted}>
+          {item.name}
+        </Txt>
+      ) : (
+        <Txt size={15} weight="semibold" color={colors.red} tabular>
+          {multi ? (
+            <>
+              <Txt size={12} color={colors.muted}>from </Txt>
+              {formatRupees(startingPrice(item, list))}
+            </>
+          ) : (
+            formatRupees(startingPrice(item, list))
+          )}
+        </Txt>
+      )}
+      <View style={styles.addDot}>
+        <Icon name="plus" size={18} color="#FFFFFF" strokeWidth={2.6} />
+      </View>
+    </View>
+  );
+}
+
+function CartBadge({ n, left }: { n: number; left?: boolean }) {
+  if (!n) return null;
+  return (
+    <View style={[styles.badge, left ? styles.badgeLeft : styles.badgeRight]} accessibilityLabel={`${n} in order`}>
+      <Txt size={12} weight="bold" color="#FFFFFF" tabular>
+        {n}
+      </Txt>
+    </View>
+  );
+}
+
+export function ItemCard({ item, onPress, layout, inCart = 0, list }: Props) {
+  const multi = variantsOf(item).length > 1 || hasHalf(item, list);
+  // Cold drinks and water have no name of their own: the price is the title.
+  const title = item.priceTitle ? formatRupees(startingPrice(item, list)) : item.name;
+  const a11y = item.priceTitle ? `${item.name} ${title}` : item.name;
+
+  if (layout === 'tile') {
+    return (
+      <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} outerStyle={styles.tileOuter} style={[styles.card, styles.tile]}>
+        <View style={styles.tileArt}>
+          <FoodImage item={item} width={150} />
+        </View>
+        <View style={styles.tileBody}>
+          <Txt size={item.priceTitle ? 22 : 16} weight={item.priceTitle ? 'bold' : 'semibold'} numberOfLines={2} style={styles.name} tabular>
+            {title}
+          </Txt>
+          <Marks item={item} />
+          <PriceRow item={item} multi={multi} list={list} />
+        </View>
+        <CartBadge n={inCart} />
+      </PressScale>
+    );
+  }
+
+  return (
+    <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} outerStyle={styles.tileOuter} style={[styles.card, styles.row]}>
+      <View style={styles.rowArt}>
+        <FoodImage item={item} width={92} />
+      </View>
+      <View style={styles.rowBody}>
+        <Txt size={item.priceTitle ? 22 : 15} weight={item.priceTitle ? 'bold' : 'semibold'} numberOfLines={2} style={styles.name} tabular>
+          {title}
+        </Txt>
+        <Marks item={item} />
+        <PriceRow item={item} multi={multi} list={list} />
+      </View>
+      <CartBadge n={inCart} left />
+    </PressScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.card,
+    ...shadow,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 10,
+    gap: 10,
+    minHeight: 96,
+  },
+  rowArt: {
+    width: 100,
+    height: 80,
+    borderRadius: 10,
+    backgroundColor: '#F6F6F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowBody: {
+    flex: 1,
+    gap: 4,
+  },
+  tileOuter: {
+    flex: 1,
+  },
+  tile: {
+    flex: 1,
+    overflow: 'hidden',
+  },
+  tileArt: {
+    height: 128,
+    backgroundColor: '#F6F6F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileBody: {
+    padding: 12,
+    gap: 6,
+    flex: 1,
+  },
+  name: {
+    minHeight: 21,
+  },
+  marks: {
+    flexDirection: 'row',
+    gap: 5,
+  },
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 'auto',
+  },
+  addDot: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.red,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeLeft: {
+    left: 8,
+  },
+  badgeRight: {
+    right: 8,
+  },
+  badge: {
+    position: 'absolute',
+    top: 8,
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: 6,
+    borderRadius: 12,
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
