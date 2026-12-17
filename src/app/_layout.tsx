@@ -94,9 +94,7 @@ export default function RootLayout() {
               <Stack.Screen name="login" options={{ animation: 'fade' }} />
             </Stack.Protected>
             <Stack.Protected guard={platform}>
-              <Stack.Screen name="platform/index" options={{ animation: 'fade' }} />
-              <Stack.Screen name="platform/restaurant" />
-              <Stack.Screen name="platform/settings" />
+              <Stack.Screen name="platform" options={{ animation: 'fade' }} />
             </Stack.Protected>
             <Stack.Protected guard={restaurant}>
               <Stack.Screen name="index" />

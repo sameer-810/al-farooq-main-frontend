@@ -40,7 +40,10 @@ export type IconName =
   | 'lock'
   | 'logout'
   | 'camera'
-  | 'mail';
+  | 'mail'
+  | 'grid'
+  | 'building'
+  | 'sparkle';
 
 /** The icon that stands for an order type. */
 export const orderTypeIcon = (type: OrderType): IconName => (type === 'dinein' ? 'dine-in' : type);
@@ -258,6 +261,21 @@ export function Icon({ name, size = 22, color = colors.ink, strokeWidth = 2 }: P
           <Path d="M4.5 7.5L12 13l7.5-5.5" {...common} />
         </>
       )}
+      {name === 'grid' && (
+        <>
+          <Rect x="4" y="4" width="6.5" height="6.5" rx="1.5" {...common} />
+          <Rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" {...common} />
+          <Rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" {...common} />
+          <Rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" {...common} />
+        </>
+      )}
+      {name === 'building' && (
+        <>
+          <Path d="M5 20.5V4.5a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v16M3 20.5h18M10 20.5v-4h4v4" {...common} />
+          <Path d="M9 8h.01M15 8h.01M9 12h.01M15 12h.01" {...common} />
+        </>
+      )}
+      {name === 'sparkle' && <Path d="M12 3.5l2.2 6.3 6.3 2.2-6.3 2.2L12 20.5l-2.2-6.3L3.5 12l6.3-2.2z" {...common} />}
       {name === 'home' && (
         <>
           <Path d="M4 11l8-7 8 7" {...common} />

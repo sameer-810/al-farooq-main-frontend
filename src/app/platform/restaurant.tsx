@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { messageOf } from '../../api/client';
-import { AppButton } from '../../components/AppButton';
 import { CheckRow } from '../../components/manage/CheckRow';
-import { Chip, ManageScreen, Notice, Panel, goBack } from '../../components/manage/ManageScreen';
+import { Chip, Notice, goBack } from '../../components/manage/ManageScreen';
 import { SecretCard, type Secret } from '../../components/manage/SecretCard';
 import { TextField } from '../../components/manage/TextField';
+import { Button, Card, Page } from '../../components/platform/parts';
 import { Txt } from '../../components/Txt';
 import {
   BUSINESS_TYPES,
@@ -21,7 +21,7 @@ import {
 import { showToast } from '../../store/toastStore';
 import { themedStyles } from '../../theme';
 
-const HOME = '/platform';
+const HOME = '/platform/organizations';
 
 const startForm = (r?: Restaurant) => ({
   name: r?.name ?? '',
@@ -73,7 +73,7 @@ function RestaurantForm({ id, restaurant }: { id?: string; restaurant?: Restaura
           method: 'POST',
           body: { ...rest, trialDays, features },
         });
-        setSecret(loginSecret('Restaurant added', r.restaurant, r.restaurant.temporaryPassword));
+        setSecret(loginSecret('Restaurant organization created', r.restaurant, r.restaurant.temporaryPassword));
       }
       await usePlatform.getState().loadRestaurants().catch(() => {});
       if (restaurant) goBack(HOME);
@@ -85,20 +85,25 @@ function RestaurantForm({ id, restaurant }: { id?: string; restaurant?: Restaura
 
   if (id && !restaurant) {
     return (
-      <ManageScreen title="Restaurant" fallback={HOME}>
+      <Page title="Restaurant" narrow action={<Button label="Back" onPress={() => goBack(HOME)} />}>
         <Notice bad text="This restaurant is not in the list. Go back and open it from there." />
-      </ManageScreen>
+      </Page>
     );
   }
 
   return (
-    <ManageScreen title={restaurant ? 'Edit restaurant' : 'Add restaurant'} subtitle={restaurant?.name} fallback={HOME}>
-      <Panel title="Restaurant">
-        <TextField label="Name" value={form.name} onChangeText={set('name')} maxLength={80} autoCapitalize="words" />
+    <Page
+      title={restaurant ? 'Edit restaurant organization' : 'Create restaurant organization'}
+      note={restaurant ? restaurant.name : 'Configure the restaurant, enable its modules, and create its admin login.'}
+      narrow
+      action={<Button label="Back" onPress={() => goBack(HOME)} />}
+    >
+      <Card title="Organization details">
+        <TextField label="Organization name" value={form.name} onChangeText={set('name')} maxLength={80} autoCapitalize="words" />
         <Txt size={13} weight="semibold">
-          Kind
+          Restaurant type
         </Txt>
-        <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel="Kind">
+        <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel="Restaurant type">
           {BUSINESS_TYPES.map((t) => (
             <Chip key={t.key} label={t.label} selected={form.businessType === t.key} onPress={() => set('businessType')(t.key)} />
           ))}
@@ -116,24 +121,29 @@ function RestaurantForm({ id, restaurant }: { id?: string; restaurant?: Restaura
             maxLength={4}
           />
         )}
-      </Panel>
+      </Card>
 
-      <Panel title="Owner" note={restaurant ? undefined : 'The owner gets a temporary password that you pass on.'}>
+      <Card title="Restaurant admin account" note={restaurant ? undefined : 'The owner gets a temporary password that you pass on.'}>
         <TextField label="Full name" value={form.ownerName} onChangeText={set('ownerName')} maxLength={80} autoCapitalize="words" />
         <TextField label="Email" value={form.email} onChangeText={set('email')} keyboardType="email-address" autoCapitalize="none" maxLength={120} />
         <TextField label="Username" value={form.username} onChangeText={set('username')} autoCapitalize="none" autoCorrect={false} maxLength={32} />
-      </Panel>
+      </Card>
 
-      <Panel title="What they can use" note="Untick a part to hide it for this restaurant.">
+      <Card title="Features" note="Features switched off here are locked for the restaurant owner. Billing, orders, and reports are always on.">
         <View>
           {FEATURES.filter((f) => !f.always).map((f) => (
             <CheckRow key={f.key} label={f.label} checked={features[f.key]} onChange={(on) => setFeatures((s) => ({ ...s, [f.key]: on }))} />
           ))}
         </View>
-      </Panel>
+      </Card>
 
       {error ? <Notice bad text={error} /> : null}
-      <AppButton label={busy ? 'Saving…' : restaurant ? 'Save changes' : 'Add restaurant'} onPress={save} disabled={busy} height={56} />
+      <Button
+        label={busy ? 'Saving…' : restaurant ? 'Save organization' : 'Create organization'}
+        kind="primary"
+        onPress={() => void save()}
+        disabled={busy}
+      />
       {secret ? (
         <SecretCard
           secret={secret}
@@ -143,7 +153,7 @@ function RestaurantForm({ id, restaurant }: { id?: string; restaurant?: Restaura
           }}
         />
       ) : null}
-    </ManageScreen>
+    </Page>
   );
 }
 

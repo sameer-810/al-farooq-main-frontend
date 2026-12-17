@@ -1,269 +1,170 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 
-import { AppButton, PressScale } from '../../components/AppButton';
-import { Icon } from '../../components/Icon';
-import { EmptyText, Notice, Panel, StatTile, TileRow } from '../../components/manage/ManageScreen';
-import { SecretCard, type Secret } from '../../components/manage/SecretCard';
-import { TextField } from '../../components/manage/TextField';
-import { PlanSheet } from '../../components/platform/PlanSheet';
-import { ConfirmDialog } from '../../components/PopCard';
+import { EmptyText } from '../../components/manage/ManageScreen';
+import { useLook } from '../../components/platform/look';
+import { Avatar, Badge, Button, Card, Metrics, Page, useWide } from '../../components/platform/parts';
 import { Txt } from '../../components/Txt';
-import { useLayout } from '../../hooks/useLayout';
-import {
-  accountStatus,
-  backupStatus,
-  change,
-  dataStatus,
-  loginSecret,
-  planStatus,
-  platformApi,
-  platformSignOut,
-  restaurantPath,
-  usePlatform,
-  type Restaurant,
-  type Status,
-} from '../../store/platformStore';
-import { useThemeStore } from '../../store/themeStore';
-import { colors, shadow, themedStyles } from '../../theme';
+import { accessStatus, usePlatform } from '../../store/platformStore';
+import { colors, themedStyles } from '../../theme';
+import { formatDate } from '../../utils/format';
 
-type Ask = { what: 'password' | 'off' | 'remove'; restaurant: Restaurant };
+const INACTIVE = '#08B88D';
+const PENDING = '#E5A53A';
 
-const toneColor = (tone: Status['tone']) => (tone === 'good' ? colors.paid : tone === 'warn' ? colors.amber : colors.red);
+const createdAt = (at?: string) => (at ? Date.parse(at) : 0);
 
-/** Start page of the super admin: every restaurant, its owner account, plan, data and backup. */
-export default function PlatformScreen() {
-  const insets = useSafeAreaInsets();
-  const { gutter, maxContent } = useLayout();
-  const { restaurants, email, settings, loaded, error, load } = usePlatform();
-  const dark = useThemeStore((s) => s.dark);
-  const toggleDark = useThemeStore((s) => s.toggle);
-  const [search, setSearch] = useState('');
-  const [planFor, setPlanFor] = useState<string | null>(null);
-  const [asking, setAsking] = useState<Ask | null>(null);
-  const [secret, setSecret] = useState<Secret | null>(null);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const working = restaurants.filter((r) => r.active !== false && !r.subscription?.locked).length;
+/** Start page of the super admin: how many restaurants there are, how many work, and the newest ones. */
+export default function PlatformDashboard() {
+  const restaurants = usePlatform((s) => s.restaurants);
+  const wide = useWide();
+  const { accent } = useLook();
+  const total = restaurants.length;
+  const active = restaurants.filter((r) => r.active !== false && !r.subscription?.locked).length;
   const pending = restaurants.filter((r) => r.mustChangePassword).length;
-  const q = search.trim().toLowerCase();
-  const list = restaurants.filter((r) => `${r.name} ${r.ownerName} ${r.email} ${r.phone} ${r.id}`.toLowerCase().includes(q));
-  const plan = restaurants.find((r) => r.id === planFor);
-
-  const answer = (a: Ask) => {
-    const r = a.restaurant;
-    setAsking(null);
-    if (a.what === 'remove') {
-      void change(() => platformApi(restaurantPath(r), { method: 'DELETE' }), `${r.name} is deleted`);
-    } else if (a.what === 'off') {
-      void change(() => platformApi(`${restaurantPath(r)}/status`, { method: 'PATCH', body: { active: false } }), `${r.name} is switched off`);
-    } else {
-      void change(async () => {
-        const { temporaryPassword } = await platformApi<{ temporaryPassword: string }>(`${restaurantPath(r)}/reset-password`, {
-          method: 'POST',
-        });
-        setSecret(loginSecret('New password made', r, temporaryPassword));
-      });
-    }
-  };
+  const recent = [...restaurants].sort((a, b) => createdAt(b.createdAt) - createdAt(a.createdAt)).slice(0, 5);
+  const legend: [string, string, number][] = [
+    [accent, 'Active accounts', active],
+    [INACTIVE, 'Inactive accounts', total - active],
+    [PENDING, 'Owner setup pending', pending],
+  ];
 
   return (
-    <View style={styles.screen}>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: insets.top + 14, paddingHorizontal: gutter, maxWidth: maxContent, paddingBottom: insets.bottom + 32 },
+    <Page title="Platform overview" note="Manage restaurants and owner accounts across your billing platform.">
+      <Metrics
+        items={[
+          ['Total restaurants', total],
+          ['Active restaurants', active],
+          ['Restaurant admins', total],
+          ['Owner setup pending', pending],
         ]}
-      >
-        <View style={styles.head}>
-          <View style={styles.flex}>
-            <Txt size={22} weight="bold" numberOfLines={1}>
-              {settings?.name || 'Restaurants'}
-            </Txt>
-            <Txt size={13} color={colors.muted} numberOfLines={1}>
-              Super admin{email ? ` · ${email}` : ''}
-            </Txt>
-          </View>
-          <RoundButton icon={dark ? 'sun' : 'moon'} label="Night mode" onPress={toggleDark} />
-          <RoundButton icon="settings" label="Settings" onPress={() => router.push('/platform/settings')} />
-          <RoundButton icon="logout" label="Sign out" onPress={() => void platformSignOut()} />
-        </View>
-
-        {error ? (
-          <>
-            <Notice bad text={error} />
-            <AppButton label="Try again" variant="outline" onPress={() => void load()} />
-          </>
-        ) : null}
-        {!loaded && !error ? <ActivityIndicator color={colors.red} size="large" /> : null}
-
-        {loaded ? (
-          <>
-            <TileRow>
-              <StatTile label="Restaurants" value={String(restaurants.length)} />
-              <StatTile label="Working" value={String(working)} color={colors.paid} />
-              <StatTile label="Not signed in yet" value={String(pending)} color={pending ? colors.amber : colors.ink} />
-            </TileRow>
-            <AppButton label="Add restaurant" onPress={() => router.push('/platform/restaurant')} />
-            {restaurants.length > 3 ? (
-              <TextField label="Search restaurants" hideLabel icon="search" value={search} onChangeText={setSearch} placeholder="Name, owner, phone or ID" />
-            ) : null}
-            {list.length === 0 ? (
-              <Panel>
-                <EmptyText>{restaurants.length ? 'No restaurant matches.' : 'No restaurants yet. Add the first one.'}</EmptyText>
-              </Panel>
-            ) : null}
-          </>
-        ) : null}
-
-        {list.map((r) => {
-          const status = accountStatus(r);
-          return (
-            <Panel key={r.id}>
-              <View style={styles.row}>
-                <View style={styles.flex}>
-                  <Txt size={17} weight="semibold">
-                    {r.name}
+      />
+      <View style={[styles.columns, wide && styles.row]}>
+        <Card title="Restaurant account status" note="Current access across the platform" style={wide && styles.flex}>
+          <View style={[styles.chart, wide && styles.row]}>
+            <Ring share={total ? active / total : 0} empty={!total} color={accent} />
+            <View style={styles.legend}>
+              {legend.map(([color, label, n]) => (
+                <View key={label} style={styles.legendRow}>
+                  <View style={[styles.dot, { backgroundColor: color }]} />
+                  <Txt size={14} color={colors.muted} style={styles.flex}>
+                    {label}
                   </Txt>
-                  <Txt size={13} color={colors.muted}>
-                    {r.ownerName} · {r.phone}
+                  <Txt size={14} weight="bold" tabular>
+                    {n}
                   </Txt>
                 </View>
-                <Txt size={12} weight="semibold" color={toneColor(status.tone)}>
-                  {status.text}
-                </Txt>
-              </View>
-              <View>
-                <Txt size={13} color={colors.muted} selectable>
-                  ID: {r.id}
-                </Txt>
-                <Txt size={13} color={colors.muted}>
-                  {[r.username, r.email].filter(Boolean).join(' · ')}
-                </Txt>
-                {[planStatus(r), dataStatus(r), backupStatus(r)].map((s) => (
-                  <Txt key={s.text} size={13} weight="medium" color={toneColor(s.tone)}>
-                    {s.text}
+              ))}
+            </View>
+          </View>
+        </Card>
+        <Card
+          title="Recent restaurants"
+          note="Latest accounts added to the platform"
+          style={wide && styles.flex}
+          action={<Button label="All restaurants" onPress={() => router.push('/platform/organizations')} />}
+        >
+          {recent.length === 0 ? <EmptyText>Create the first restaurant account to get started.</EmptyText> : null}
+          <View>
+            {recent.map((r, i) => (
+              <View key={r.id} style={[styles.recent, i > 0 && styles.line]}>
+                <Avatar name={r.name} />
+                <View style={styles.flex}>
+                  <Txt size={15} weight="semibold" numberOfLines={1}>
+                    {r.name}
                   </Txt>
-                ))}
+                  <Txt size={13} color={colors.muted} numberOfLines={1}>
+                    {r.ownerName} · Created {r.createdAt ? formatDate(createdAt(r.createdAt)) : '—'}
+                  </Txt>
+                </View>
+                <Badge {...accessStatus(r)} />
               </View>
-              <View style={styles.actions}>
-                <Action label="Plan" solid onPress={() => setPlanFor(r.id)} />
-                <Action label="Edit" onPress={() => router.push({ pathname: '/platform/restaurant', params: { id: r.id } })} />
-                <Action label="New password" onPress={() => setAsking({ what: 'password', restaurant: r })} />
-                {r.active === false ? (
-                  <Action
-                    label="Switch on"
-                    onPress={() =>
-                      void change(
-                        () => platformApi(`${restaurantPath(r)}/status`, { method: 'PATCH', body: { active: true } }),
-                        `${r.name} is on again`,
-                      )
-                    }
-                  />
-                ) : (
-                  <Action label="Switch off" onPress={() => setAsking({ what: 'off', restaurant: r })} />
-                )}
-                <Action label="Delete" onPress={() => setAsking({ what: 'remove', restaurant: r })} />
-              </View>
-            </Panel>
-          );
-        })}
-      </ScrollView>
+            ))}
+          </View>
+        </Card>
+      </View>
+    </Page>
+  );
+}
 
-      {plan ? <PlanSheet restaurant={plan} onClose={() => setPlanFor(null)} /> : null}
-      {asking ? (
-        <ConfirmDialog
-          {...QUESTION[asking.what](asking.restaurant)}
-          cancelLabel="Cancel"
-          onConfirm={() => answer(asking)}
-          onCancel={() => setAsking(null)}
-        />
-      ) : null}
-      {secret ? <SecretCard secret={secret} onClose={() => setSecret(null)} /> : null}
+const SIZE = 184;
+const STROKE = 30;
+const R = (SIZE - STROKE) / 2;
+const AROUND = 2 * Math.PI * R;
+
+function Ring({ share, empty, color }: { share: number; empty: boolean; color: string }) {
+  const circle = { cx: SIZE / 2, cy: SIZE / 2, r: R, strokeWidth: STROKE, fill: 'none' };
+  return (
+    <View style={styles.ring}>
+      <View style={styles.ringArt}>
+        <Svg width={SIZE} height={SIZE}>
+          <Circle {...circle} stroke={empty ? colors.track : INACTIVE} />
+          {share > 0 ? (
+            <Circle {...circle} stroke={color} strokeDasharray={[AROUND * share, share < 1 ? AROUND : 0]} />
+          ) : null}
+        </Svg>
+      </View>
+      <Txt size={24} weight="bold">
+        {Math.round(share * 100)}%
+      </Txt>
+      <Txt size={13} weight="medium" color={colors.muted}>
+        active
+      </Txt>
     </View>
   );
 }
 
-const QUESTION: Record<Ask['what'], (r: Restaurant) => { title: string; message: string; confirmLabel: string }> = {
-  password: (r) => ({
-    title: `New password for ${r.name}?`,
-    message: `${r.ownerName} is signed out and has to use the new temporary password.`,
-    confirmLabel: 'Make a new password',
-  }),
-  off: (r) => ({
-    title: `Switch off ${r.name}?`,
-    message: 'Nobody there can sign in until you switch it on again. Their data stays.',
-    confirmLabel: 'Switch off',
-  }),
-  remove: (r) => ({
-    title: `Delete ${r.name}?`,
-    message: 'The restaurant, its staff and all its orders are deleted for good. This cannot be undone.',
-    confirmLabel: 'Delete for good',
-  }),
-};
-
-function Action({ label, solid, onPress }: { label: string; solid?: boolean; onPress: () => void }) {
-  return <AppButton label={label} variant={solid ? 'solid' : 'outline'} height={44} fontSize={14} onPress={onPress} style={styles.action} />;
-}
-
-function RoundButton({ icon, label, onPress }: { icon: 'sun' | 'moon' | 'settings' | 'logout'; label: string; onPress: () => void }) {
-  return (
-    <PressScale
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={(pressed) => [styles.round, pressed && { backgroundColor: colors.redTint }]}
-    >
-      <Icon name={icon} size={21} />
-    </PressScale>
-  );
-}
-
 const styles = themedStyles(() => ({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  content: {
-    width: '100%',
-    alignSelf: 'center',
-    gap: 14,
-  },
   flex: {
     flex: 1,
   },
-  head: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  round: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surface,
-    ...shadow,
-  },
   row: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
   },
-  actions: {
+  columns: {
+    gap: 16,
+  },
+  chart: {
+    flexGrow: 1,
+    minHeight: 255,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 28,
+  },
+  ring: {
+    width: SIZE,
+    height: SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // Turned so the ring starts at the top.
+  ringArt: {
+    position: 'absolute',
+    transform: [{ rotate: '-90deg' }],
+  },
+  legend: {
+    width: 200,
+    gap: 14,
+  },
+  legendRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 8,
   },
-  action: {
-    flexGrow: 1,
-    flexBasis: '30%',
+  dot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+  },
+  recent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+  },
+  line: {
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
   },
 }));

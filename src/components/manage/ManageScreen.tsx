@@ -8,7 +8,7 @@ import { colors, radius, shadow, themedStyles } from '../../theme';
 import { ScreenHeader } from '../ScreenHeader';
 import { Txt } from '../Txt';
 
-type Fallback = '/' | '/manage/menu' | '/platform';
+type Fallback = '/' | '/manage/menu' | '/platform/organizations';
 
 /** Back, or to `fallback` when the page was opened directly (a reload on the website). */
 export const goBack = (fallback: Fallback = '/') => (router.canGoBack() ? router.back() : router.replace(fallback));
