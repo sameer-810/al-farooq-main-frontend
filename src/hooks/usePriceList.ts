@@ -1,6 +1,6 @@
 import type { PriceList } from '../data/menu';
-import { areaOf } from '../data/tables';
 import { useOrderStore } from '../store/orderStore';
+import { areaOf } from '../store/settingsStore';
 import type { OrderTarget } from './useOrderTarget';
 
 /**

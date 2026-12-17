@@ -2,17 +2,28 @@ import type { ImageSourcePropType } from 'react-native';
 
 /* ------------------------------------------------------------------
  * Restaurant details and menu.
- * This is the one file to edit when names, prices or items change.
+ * What a new install starts with. Changes made in the app (Menu & prices,
+ * Settings) are saved on the device and win over this file.
  * Prices come from the printed menus: one for Dine In AC, one for
  * everything else (Non-AC dine-in, takeaway and delivery).
  * ------------------------------------------------------------------ */
 
-export const RESTAURANT = {
+export interface RestaurantDetails {
+  name: string;
+  subtitle: string;
+  addressLine: string;
+  phone: string;
+  gstNo: string;
+  thankYou: string;
+}
+
+export const RESTAURANT: RestaurantDetails = {
   name: 'Al-Farooq',
   subtitle: 'Chinese Restaurant',
   /** Optional lines printed under the name on the bill. Leave '' to hide. */
   addressLine: '',
   phone: '',
+  gstNo: '',
   thankYou: 'Thank you, visit again!',
 };
 

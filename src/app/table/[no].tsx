@@ -6,10 +6,11 @@ import { AppButton, PressScale } from '../../components/AppButton';
 import { Icon } from '../../components/Icon';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Txt } from '../../components/Txt';
-import { AREA_LABEL, MAX_ORDERS_PER_TABLE, areaOf } from '../../data/tables';
+import { AREA_LABEL, MAX_ORDERS_PER_TABLE } from '../../data/tables';
 import { useLayout } from '../../hooks/useLayout';
 import { useNow } from '../../hooks/useNow';
 import { countLines, tableOrders, useOrderStore, type Order } from '../../store/orderStore';
+import { areaOf } from '../../store/settingsStore';
 import { colors, radius, shadow, shadowLifted } from '../../theme';
 import { formatRupees, formatSince, plural } from '../../utils/format';
 

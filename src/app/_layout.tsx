@@ -13,13 +13,20 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useReducedMotion } from '../hooks/useReducedMotion';
+import { useCashStore } from '../store/cashStore';
+import { useMenuStore } from '../store/menuStore';
 import { useOrderStore } from '../store/orderStore';
+import { useSettingsStore } from '../store/settingsStore';
 import { colors } from '../theme';
 
-const subscribeHydration = (cb: () => void) => useOrderStore.persist.onFinishHydration(cb);
-const getHydrated = () => useOrderStore.persist.hasHydrated();
+const SAVED = [useOrderStore.persist, useSettingsStore.persist, useMenuStore.persist, useCashStore.persist];
+const subscribeHydration = (cb: () => void) => {
+  const stops = SAVED.map((p) => p.onFinishHydration(cb));
+  return () => stops.forEach((stop) => stop());
+};
+const getHydrated = () => SAVED.every((p) => p.hasHydrated());
 
-/** True once saved orders have been read back from storage. */
+/** True once orders, settings, menu changes and the cash book have been read back from storage. */
 function useStoreHydrated() {
   return useSyncExternalStore(subscribeHydration, getHydrated, getHydrated);
 }
@@ -78,6 +85,13 @@ export default function RootLayout() {
             {/* One screen per order number, so returning to an order finds it instead of stacking a copy. */}
             <Stack.Screen name="dine/[no]" dangerouslySingular={(_name, params) => String(params.no ?? '')} />
             <Stack.Screen name="closed" />
+            {/* Opened from the Home menu button. */}
+            <Stack.Screen name="manage/reports" />
+            <Stack.Screen name="manage/cashflow" />
+            <Stack.Screen name="manage/menu" />
+            <Stack.Screen name="manage/dish" />
+            <Stack.Screen name="manage/customers" />
+            <Stack.Screen name="manage/settings" />
             <Stack.Screen
               name="order/[no]"
               options={{

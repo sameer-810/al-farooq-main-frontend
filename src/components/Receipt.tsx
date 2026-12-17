@@ -1,8 +1,9 @@
 import { StyleSheet, View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 
-import { RESTAURANT } from '../data/menu';
+import type { RestaurantDetails } from '../data/menu';
 import { ORDER_TYPE_LABEL, lineTotal, type CartLine, type Order } from '../store/orderStore';
+import { useRestaurant, useSettingsStore } from '../store/settingsStore';
 import { colors } from '../theme';
 import { formatAmount, formatDate, formatRupees, formatTime } from '../utils/format';
 import { formatPhone } from '../utils/phone';
@@ -43,25 +44,32 @@ function Zigzag({ width }: { width: number }) {
   );
 }
 
-/** The bill, drawn like a paper slip. */
-export function Receipt({ order, width }: { order: Order; width: number }) {
+/** The bill, drawn like a paper slip. `details` previews bill details that are not saved yet (Settings). */
+export function Receipt({ order, width, details }: { order: Order; width: number; details?: RestaurantDetails }) {
+  const saved = useRestaurant();
+  const shop = details ?? saved;
   return (
     <View style={{ width }}>
       <View style={styles.paper} accessibilityLabel={`Bill for order ${order.no}`}>
         <Txt size={24} weight="bold" align="center" style={styles.brand}>
-          {RESTAURANT.name.toUpperCase()}
+          {shop.name.toUpperCase()}
         </Txt>
         <Txt size={12} weight="medium" color={colors.muted} align="center" style={styles.sub}>
-          {RESTAURANT.subtitle.toUpperCase()}
+          {shop.subtitle.toUpperCase()}
         </Txt>
-        {RESTAURANT.addressLine ? (
+        {shop.addressLine ? (
           <Txt size={12} color={colors.muted} align="center">
-            {RESTAURANT.addressLine}
+            {shop.addressLine}
           </Txt>
         ) : null}
-        {RESTAURANT.phone ? (
+        {shop.phone ? (
           <Txt size={12} color={colors.muted} align="center">
-            Ph: {RESTAURANT.phone}
+            Ph: {shop.phone}
+          </Txt>
+        ) : null}
+        {shop.gstNo ? (
+          <Txt size={12} color={colors.muted} align="center">
+            GST No: {shop.gstNo}
           </Txt>
         ) : null}
 
@@ -146,7 +154,7 @@ export function Receipt({ order, width }: { order: Order; width: number }) {
         <Dashed />
 
         <Txt size={13} weight="medium" color={colors.muted} align="center" style={styles.thanks}>
-          {RESTAURANT.thankYou}
+          {shop.thankYou}
         </Txt>
       </View>
       <Zigzag width={width} />
@@ -160,6 +168,7 @@ const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function receiptHtml(order: Order): string {
+  const shop = useSettingsStore.getState().restaurant;
   const rows = order.lines
     .map(
       (l) =>
@@ -198,9 +207,9 @@ export function receiptHtml(order: Order): string {
   .cust { font-size: 14px; font-weight: 600; }
   .addr { font-size: 13px; white-space: pre-wrap; }
 </style></head><body><div class="slip">
-  <div class="c brand">${esc(RESTAURANT.name.toUpperCase())}</div>
-  <div class="c sub">${esc(RESTAURANT.subtitle.toUpperCase())}</div>
-  ${opt(RESTAURANT.addressLine)}${opt(RESTAURANT.phone, 'Ph: ')}
+  <div class="c brand">${esc(shop.name.toUpperCase())}</div>
+  <div class="c sub">${esc(shop.subtitle.toUpperCase())}</div>
+  ${opt(shop.addressLine)}${opt(shop.phone, 'Ph: ')}${opt(shop.gstNo, 'GST No: ')}
   <hr />
   <div class="meta"><span>Order #${order.no}</span><span>${esc(placeOf(order))}</span></div>
   <div class="small">${formatDate(order.createdAt)} · ${formatTime(order.createdAt)}</div>
@@ -210,7 +219,7 @@ export function receiptHtml(order: Order): string {
   <hr />
   <div class="total"><span>TOTAL</span><span class="v">₹${formatAmount(order.total)}</span></div>
   <hr />
-  <div class="c small">${esc(RESTAURANT.thankYou)}</div>
+  <div class="c small">${esc(shop.thankYou)}</div>
 </div></body></html>`;
 }
 

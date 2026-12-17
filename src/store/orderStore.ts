@@ -6,6 +6,7 @@ import type { SizeKey, StyleKey, VariantKey } from '../data/menu';
 import { MAX_ORDERS_PER_TABLE, type Area } from '../data/tables';
 import { isSameDay } from '../utils/format';
 import { phoneKey } from '../utils/phone';
+import { tableExists } from './settingsStore';
 
 export type OrderType = 'dinein' | 'takeaway' | 'delivery';
 
@@ -75,7 +76,7 @@ export interface Order {
 
 export type NewLine = Omit<CartLine, 'key' | 'qty'>;
 
-export type ResumeResult = 'ok' | 'table-full' | 'missing';
+export type ResumeResult = 'ok' | 'table-full' | 'table-removed' | 'missing';
 
 interface OrderState {
   /** Takeaway or delivery order being built. */
@@ -305,6 +306,7 @@ export const useOrderStore = create<OrderState>()(
           const order = orders.find((o) => o.no === no);
           if (!order) return 'missing';
           if (order.type === 'dinein' && order.table != null) {
+            if (!tableExists(order.table)) return 'table-removed';
             // Back on its table, in its old seat if that is still free.
             const seat = freeSeat(orders, order.table, order.seat);
             if (seat == null) return 'table-full';

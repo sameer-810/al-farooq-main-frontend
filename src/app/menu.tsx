@@ -17,11 +17,12 @@ import { CategoryRail } from '../components/CategoryRail';
 import { Icon, orderTypeIcon } from '../components/Icon';
 import { ItemCard } from '../components/ItemCard';
 import { Txt } from '../components/Txt';
-import { CATEGORIES, MENU, type CategoryId, type MenuItem } from '../data/menu';
-import { AREA_LABEL, areaOf } from '../data/tables';
+import { CATEGORIES, type CategoryId, type MenuItem } from '../data/menu';
+import { AREA_LABEL } from '../data/tables';
 import { useLayout } from '../hooks/useLayout';
 import { targetParams, useOrderTarget } from '../hooks/useOrderTarget';
 import { usePriceList } from '../hooks/usePriceList';
+import { useMenuItems, useMenuStore } from '../store/menuStore';
 import {
   ORDER_TYPE_LABEL,
   countLines,
@@ -31,6 +32,7 @@ import {
   useOrderStore,
   type CartLine,
 } from '../store/orderStore';
+import { areaOf } from '../store/settingsStore';
 import { colors } from '../theme';
 import { formatPhone } from '../utils/phone';
 
@@ -53,6 +55,8 @@ export default function MenuScreen() {
   const cartCustomer = useOrderStore((s) => s.cartCustomer);
   const orders = useOrderStore((s) => s.orders);
   const nextOrderNo = useOrderStore((s) => s.nextOrderNo);
+  const menu = useMenuItems();
+  const soldOut = useMenuStore((s) => s.soldOut);
 
   const tableOrder = target.kind === 'order' ? orders.find((o) => o.no === target.no) : undefined;
   const lines = target.kind === 'cart' ? cart : (tableOrder?.lines ?? NO_LINES);
@@ -90,15 +94,11 @@ export default function MenuScreen() {
   const columns = isTablet ? 2 : 1;
   const sections = useMemo(
     () =>
-      CATEGORIES.map((c) => ({
-        category: c,
-        rows: chunk(
-          MENU.filter((m) => m.category === c.id),
-          columns,
-        ),
-        count: MENU.filter((m) => m.category === c.id).length,
-      })),
-    [columns],
+      CATEGORIES.map((c) => {
+        const items = menu.filter((m) => m.category === c.id);
+        return { category: c, rows: chunk(items, columns), count: items.length };
+      }),
+    [columns, menu],
   );
 
   const inCartByItem = useMemo(() => {
@@ -188,6 +188,7 @@ export default function MenuScreen() {
                 layout={isTablet ? 'tile' : 'row'}
                 inCart={inCartByItem[item.id]}
                 list={list}
+                soldOut={soldOut.includes(item.id)}
                 onPress={() => openItem(item)}
               />
             ))}

@@ -27,8 +27,10 @@ A screen-by-screen guide for developers, with screenshots and code pointers: `do
 
 | What | File |
 |---|---|
-| Menu items, prices (Non-AC and AC lists), sections, Dry / Gravy, restaurant name, bill footer | `src/data/menu.ts` (readable copy: `docs/menu.md`) |
-| Tables: Non-AC 1–4, AC 5–10, up to 4 orders per shared table | `src/data/tables.ts` |
+| Dish names, prices, sold out, new dishes | In the app: Home menu button → Menu & prices |
+| Restaurant name, address, GST number, bill footer, number of tables, backup | In the app: Home menu button → Settings |
+| The menu and bill details a new install starts with, sections, Dry / Gravy | `src/data/menu.ts` (readable copy: `docs/menu.md`) |
+| Starting number of tables, up to 4 orders per shared table | `src/data/tables.ts` |
 | Colours, fonts, spacing | `src/theme.ts` |
 | Saved orders, order numbers, active / closed / cancelled / paid, order types (Dine In, Takeaway, Delivery) | `src/store/orderStore.ts` (kept on the device) |
 
@@ -41,10 +43,20 @@ A screen-by-screen guide for developers, with screenshots and code pointers: `do
 | Dine In / Take Away / Delivery tabs | `orders` (table map, or active takeaway / delivery orders with P/NP and the swipe-to-complete cart) |
 | A table | free table → `menu?table=N`; one order → `dine/[no]`; shared table → `table/[no]` (Order 1–4) |
 | Order details, closed orders | `order/[no]` pop-up (Print, Resume, Cancel order), `closed` (cancelled orders are listed but not counted in the total) |
+| Home menu button (top right) | `manage/reports` (sales, CSV export), `manage/cashflow` (money in, out, expenses), `manage/menu` and `manage/dish`, `manage/customers`, `manage/settings` |
 
 Gestures use `react-native-gesture-handler` and `react-native-reanimated`, both included in Expo Go.
 
 To use a real food photo, put it in `assets/food/` and add `image: require('../../assets/food/fried-rice.jpg')` to that item in `menu.ts`.
+
+## Where data is kept
+
+Orders, cash entries, menu changes and settings are saved on the device (or in the browser) only. Two devices do not share them. Settings → Backup saves everything to a file and restores it.
+
+## Deploy
+
+- **Website:** import the repository in Vercel. `vercel.json` has the build settings.
+- **Android app:** GitHub → Actions → Build Android app → Run workflow, then download the APK from the finished run.
 
 ## Checks
 

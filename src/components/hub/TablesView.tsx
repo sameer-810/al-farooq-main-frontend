@@ -3,10 +3,11 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AREAS, AREA_LABEL, TABLES, type Area, type TableDef } from '../../data/tables';
+import { AREAS, AREA_LABEL, type Area, type TableDef } from '../../data/tables';
 import { useLayout } from '../../hooks/useLayout';
 import { useNow } from '../../hooks/useNow';
 import { busyTables, tableOrders, useOrderStore } from '../../store/orderStore';
+import { useTables } from '../../store/settingsStore';
 import { colors, shadowLifted } from '../../theme';
 import { plural } from '../../utils/format';
 import { Segmented } from '../Segmented';
@@ -19,13 +20,17 @@ export function TablesView() {
   const { width } = useWindowDimensions();
   const { isTablet, gutter, maxContent } = useLayout();
   const orders = useOrderStore((s) => s.orders);
-  const area = useOrderStore((s) => s.tableArea);
+  const savedArea = useOrderStore((s) => s.tableArea);
+  const allTables = useTables();
+  // A room without tables is not offered.
+  const areas = AREAS.filter((a) => allTables.some((t) => t.area === a.id));
+  const area = areas.some((a) => a.id === savedArea) ? savedArea : (areas[0]?.id ?? savedArea);
   const setTableArea = useOrderStore((s) => s.setTableArea);
   const now = useNow();
 
   const busy = useMemo(() => busyTables(orders), [orders]);
-  const busyIn = (a: Area) => TABLES.filter((t) => t.area === a && busy.has(t.no)).length;
-  const tables = TABLES.filter((t) => t.area === area);
+  const busyIn = (a: Area) => allTables.filter((t) => t.area === a && busy.has(t.no)).length;
+  const tables = allTables.filter((t) => t.area === area);
 
   // Phone: 2 per row (AC is 2 × 3). Tablet: 3 per row (AC is 3 × 2).
   const cols = isTablet ? 3 : 2;
@@ -43,7 +48,7 @@ export function TablesView() {
     else router.push({ pathname: '/table/[no]', params: { no: String(t.no) } });
   };
 
-  const options = AREAS.map((a) => ({
+  const options = areas.map((a) => ({
     key: a.id,
     label: a.label,
     right: (selected: boolean) => <CountPill n={busyIn(a.id)} selected={selected} />,

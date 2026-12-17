@@ -52,6 +52,10 @@ export default function OrderDetailsScreen() {
       setError(`Table ${order.table} already has 4 orders. Close one of them first.`);
       return;
     }
+    if (result === 'table-removed') {
+      setError(`There is no Table ${order.table} any more. Add it back in Settings first.`);
+      return;
+    }
     if (result !== 'ok') return;
     close(() => {
       setHub(order.type);

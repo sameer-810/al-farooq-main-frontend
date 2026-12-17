@@ -1,5 +1,6 @@
 /* ------------------------------------------------------------------
- * Dining room layout. Edit here when tables are added or moved.
+ * Dining room layout. The number of tables is changed in Settings;
+ * the counts here are what a new install starts with.
  * Table numbers are unique across both rooms so bills never mix them up.
  * ------------------------------------------------------------------ */
 
@@ -17,16 +18,25 @@ export interface TableDef {
   area: Area;
 }
 
-const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+/** How many tables each room has. Non-AC tables are numbered first, AC tables carry on after them. */
+export type TableSetup = Record<Area, number>;
 
-export const TABLES: TableDef[] = [
-  ...range(1, 4).map((no) => ({ no, area: 'nonac' as const })),
-  ...range(5, 10).map((no) => ({ no, area: 'ac' as const })),
-];
+export const DEFAULT_TABLE_SETUP: TableSetup = { nonac: 4, ac: 6 };
+
+export const MAX_TABLES_PER_AREA = 40;
+
+/** Which room a table is in, or undefined when there is no such table. */
+export function areaIn(setup: TableSetup, table: number): Area | undefined {
+  if (table < 1 || table > setup.nonac + setup.ac) return undefined;
+  return table <= setup.nonac ? 'nonac' : 'ac';
+}
+
+export function buildTables(setup: TableSetup): TableDef[] {
+  return Array.from({ length: setup.nonac + setup.ac }, (_, i) => ({
+    no: i + 1,
+    area: i < setup.nonac ? 'nonac' : 'ac',
+  }));
+}
 
 /** A table can be shared by up to this many separate orders (Order 1–4). */
 export const MAX_ORDERS_PER_TABLE = 4;
-
-export function areaOf(table: number): Area {
-  return TABLES.find((t) => t.no === table)?.area ?? 'nonac';
-}

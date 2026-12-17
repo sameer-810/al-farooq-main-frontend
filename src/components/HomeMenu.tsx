@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -21,8 +21,8 @@ interface Props {
   top: number;
   /** Distance of the menu button from the right edge. */
   right: number;
-  /** Rows to show. Empty for now: features are added here as they are built. */
-  items?: HomeMenuItem[];
+  /** Rows to show, top to bottom. */
+  items: HomeMenuItem[];
   onClose: () => void;
 }
 
@@ -30,7 +30,7 @@ interface Props {
  * Drop-down from the Home menu button (three lines, top right). It grows out of the button's
  * corner, not the screen centre, and leaves faster than it came. Reduced motion: fade only.
  */
-export function HomeMenu({ top, right, items = [], onClose }: Props) {
+export function HomeMenu({ top, right, items, onClose }: Props) {
   const p = useSharedValue(0);
   const closing = useSharedValue(false);
   const reduced = useReducedMotion();
@@ -77,16 +77,6 @@ export function HomeMenu({ top, right, items = [], onClose }: Props) {
             </Txt>
           </Pressable>
         ))}
-        {items.length === 0 ? (
-          <View style={styles.row}>
-            <View style={styles.soonIcon}>
-              <Icon name="plus" size={16} color={colors.faint} strokeWidth={2.2} />
-            </View>
-            <Txt size={14} color={colors.muted} style={styles.flex}>
-              More features coming soon
-            </Txt>
-          </View>
-        ) : null}
       </Animated.View>
     </Modal>
   );
@@ -123,15 +113,5 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: 10,
     borderRadius: 10,
-  },
-  soonIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: colors.line,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

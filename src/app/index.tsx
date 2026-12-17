@@ -4,11 +4,10 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton, PressScale } from '../components/AppButton';
-import { HomeMenu } from '../components/HomeMenu';
+import { HomeMenu, type HomeMenuItem } from '../components/HomeMenu';
 import { Icon, orderTypeIcon, type IconName } from '../components/Icon';
 import { NewOrderChooser } from '../components/NewOrderChooser';
 import { Txt } from '../components/Txt';
-import { RESTAURANT } from '../data/menu';
 import { useLayout } from '../hooks/useLayout';
 import { useNow } from '../hooks/useNow';
 import {
@@ -21,8 +20,18 @@ import {
   useOrderStore,
   type OrderType,
 } from '../store/orderStore';
+import { useRestaurant } from '../store/settingsStore';
 import { colors, shadow } from '../theme';
 import { formatDayHeading, formatRupees, plural } from '../utils/format';
+
+/** The menu button's list, top right. */
+const MENU_ITEMS: HomeMenuItem[] = [
+  { label: 'Reports', icon: 'chart', onPress: () => router.push('/manage/reports') },
+  { label: 'Cash flow', icon: 'cash', onPress: () => router.push('/manage/cashflow') },
+  { label: 'Menu & prices', icon: 'book', onPress: () => router.push('/manage/menu') },
+  { label: 'Customers', icon: 'person', onPress: () => router.push('/manage/customers') },
+  { label: 'Settings', icon: 'settings', onPress: () => router.push('/manage/settings') },
+];
 
 /** The live sections on Home, top to bottom, with how their count reads. */
 const MODES: { type: OrderType; one: string; many: string }[] = [
@@ -33,7 +42,8 @@ const MODES: { type: OrderType; one: string; many: string }[] = [
 
 /**
  * Screen 1: Dine In, Takeaway and Delivery (live counts), a big NEW ORDER button, then Closed orders
- * (completed today), all one width. A menu button sits top right for features to come.
+ * (completed today), all one width. The menu button (top right)
+ * opens Reports, Cash flow, Menu & prices, Customers and Settings.
  */
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -42,6 +52,7 @@ export default function HomeScreen() {
   const setHub = useOrderStore((s) => s.setHub);
   const cartType = useOrderStore((s) => s.cartType);
   const now = useNow();
+  const restaurant = useRestaurant();
   const busyTables = useBusyTableCount();
   const activeTakeaway = useActiveCount('takeaway');
   const activeDelivery = useActiveCount('delivery');
@@ -80,7 +91,7 @@ export default function HomeScreen() {
         <View style={styles.brandRow}>
           <View style={styles.logo}>
             <Txt size={isTablet ? 24 : 20} weight="bold" color="#FFFFFF">
-              {RESTAURANT.name
+              {restaurant.name
                 .split(/[\s-]+/)
                 .map((w) => w[0])
                 .join('')
@@ -90,10 +101,10 @@ export default function HomeScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Txt size={isTablet ? 24 : 20} weight="bold">
-              {RESTAURANT.name}
+              {restaurant.name}
             </Txt>
             <Txt size={13} color={colors.muted}>
-              {RESTAURANT.subtitle} · {formatDayHeading(now)}
+              {[restaurant.subtitle, formatDayHeading(now)].filter(Boolean).join(' · ')}
             </Txt>
           </View>
           <PressScale
@@ -171,7 +182,7 @@ export default function HomeScreen() {
       {choosing ? (
         <NewOrderChooser big={isTablet} onChoose={choose} onCancel={() => setChoosing(false)} />
       ) : null}
-      {menuOpen ? <HomeMenu top={insets.top + 12} right={gutter} onClose={() => setMenuOpen(false)} /> : null}
+      {menuOpen ? <HomeMenu top={insets.top + 12} right={gutter} items={MENU_ITEMS} onClose={() => setMenuOpen(false)} /> : null}
     </View>
   );
 }

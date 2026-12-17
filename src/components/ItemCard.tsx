@@ -18,6 +18,8 @@ interface Props {
   inCart?: number;
   /** AC tables show AC prices. */
   list: PriceList;
+  /** Listed, but cannot be ordered right now. */
+  soldOut?: boolean;
 }
 
 function Marks({ item }: { item: MenuItem }) {
@@ -32,7 +34,17 @@ function Marks({ item }: { item: MenuItem }) {
   );
 }
 
-function PriceRow({ item, multi, list }: { item: MenuItem; multi: boolean; list: PriceList }) {
+function PriceRow({
+  item,
+  multi,
+  list,
+  soldOut,
+}: {
+  item: MenuItem;
+  multi: boolean;
+  list: PriceList;
+  soldOut: boolean;
+}) {
   return (
     <View style={styles.priceRow}>
       {/* A price-only tile already shows its price as the title. */}
@@ -52,9 +64,15 @@ function PriceRow({ item, multi, list }: { item: MenuItem; multi: boolean; list:
           )}
         </Txt>
       )}
-      <View style={styles.addDot}>
-        <Icon name="plus" size={18} color="#FFFFFF" strokeWidth={2.6} />
-      </View>
+      {soldOut ? (
+        <Txt size={12} weight="semibold" color={colors.muted} style={styles.soldOutText}>
+          Sold out
+        </Txt>
+      ) : (
+        <View style={styles.addDot}>
+          <Icon name="plus" size={18} color="#FFFFFF" strokeWidth={2.6} />
+        </View>
+      )}
     </View>
   );
 }
@@ -70,15 +88,15 @@ function CartBadge({ n, left }: { n: number; left?: boolean }) {
   );
 }
 
-export function ItemCard({ item, onPress, layout, inCart = 0, list }: Props) {
+export function ItemCard({ item, onPress, layout, inCart = 0, list, soldOut = false }: Props) {
   const multi = variantsOf(item).length > 1 || hasHalf(item, list);
   // Cold drinks and water have no name of their own: the price is the title.
   const title = item.priceTitle ? formatRupees(startingPrice(item, list)) : item.name;
-  const a11y = item.priceTitle ? `${item.name} ${title}` : item.name;
+  const a11y = `${item.priceTitle ? `${item.name} ${title}` : item.name}${soldOut ? ', sold out' : ''}`;
 
   if (layout === 'tile') {
     return (
-      <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} outerStyle={styles.tileOuter} style={[styles.card, styles.tile]}>
+      <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} outerStyle={styles.tileOuter} disabled={soldOut} style={[styles.card, styles.tile, soldOut && styles.soldOut]}>
         <View style={styles.tileArt}>
           <FoodImage item={item} width={150} />
         </View>
@@ -87,7 +105,7 @@ export function ItemCard({ item, onPress, layout, inCart = 0, list }: Props) {
             {title}
           </Txt>
           <Marks item={item} />
-          <PriceRow item={item} multi={multi} list={list} />
+          <PriceRow item={item} multi={multi} list={list} soldOut={soldOut} />
         </View>
         <CartBadge n={inCart} />
       </PressScale>
@@ -95,7 +113,7 @@ export function ItemCard({ item, onPress, layout, inCart = 0, list }: Props) {
   }
 
   return (
-    <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} outerStyle={styles.tileOuter} style={[styles.card, styles.row]}>
+    <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} outerStyle={styles.tileOuter} disabled={soldOut} style={[styles.card, styles.row, soldOut && styles.soldOut]}>
       <View style={styles.rowArt}>
         <FoodImage item={item} width={92} />
       </View>
@@ -104,7 +122,7 @@ export function ItemCard({ item, onPress, layout, inCart = 0, list }: Props) {
           {title}
         </Txt>
         <Marks item={item} />
-        <PriceRow item={item} multi={multi} list={list} />
+        <PriceRow item={item} multi={multi} list={list} soldOut={soldOut} />
       </View>
       <CartBadge n={inCart} left />
     </PressScale>
@@ -166,6 +184,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 'auto',
+  },
+  soldOut: {
+    opacity: 0.55,
+  },
+  soldOutText: {
+    lineHeight: 32,
   },
   addDot: {
     width: 32,

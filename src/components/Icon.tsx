@@ -24,7 +24,14 @@ export type IconName =
   | 'person'
   | 'phone'
   | 'pin'
-  | 'menu';
+  | 'menu'
+  | 'chart'
+  | 'cash'
+  | 'book'
+  | 'settings'
+  | 'search'
+  | 'download'
+  | 'upload';
 
 /** The icon that stands for an order type. */
 export const orderTypeIcon = (type: OrderType): IconName => (type === 'dinein' ? 'dine-in' : type);
@@ -166,6 +173,36 @@ export function Icon({ name, size = 22, color = colors.ink, strokeWidth = 2 }: P
           <Line x1="4" y1="17" x2="20" y2="17" {...common} />
         </>
       )}
+      {name === 'chart' && <Path d="M4 20h16M7 16v-5M12 16V5M17 16V8.5" {...common} />}
+      {name === 'cash' && (
+        <>
+          <Rect x="2.5" y="6" width="19" height="12" rx="2" {...common} />
+          <Circle cx="12" cy="12" r="2.6" {...common} />
+          <Path d="M6 12h.01M18 12h.01" {...common} />
+        </>
+      )}
+      {name === 'book' && (
+        <>
+          <Path d="M12 6.5C10.2 5 7.6 4.5 3.5 4.5V18c4.1 0 6.7.5 8.5 2 1.8-1.5 4.4-2 8.5-2V4.5c-4.1 0-6.7.5-8.5 2z" {...common} />
+          <Path d="M12 6.5V20" {...common} />
+        </>
+      )}
+      {name === 'settings' && (
+        // Sliders.
+        <>
+          <Path d="M4 7h8.4M17.6 7H20M4 17h2.4M11.6 17H20" {...common} />
+          <Circle cx="15" cy="7" r="2.6" {...common} />
+          <Circle cx="9" cy="17" r="2.6" {...common} />
+        </>
+      )}
+      {name === 'search' && (
+        <>
+          <Circle cx="11" cy="11" r="6.5" {...common} />
+          <Path d="M16 16l4.5 4.5" {...common} />
+        </>
+      )}
+      {name === 'download' && <Path d="M12 4v11.5M7.5 11l4.5 4.5 4.5-4.5M4.5 20h15" {...common} />}
+      {name === 'upload' && <Path d="M12 15.5V4.5M7.5 9L12 4.5 16.5 9M4.5 20h15" {...common} />}
       {name === 'home' && (
         <>
           <Path d="M4 11l8-7 8 7" {...common} />

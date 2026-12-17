@@ -14,7 +14,6 @@ import {
   STYLE_LABEL,
   billNameOf,
   displayName,
-  getItem,
   hasHalf,
   hasType,
   priceFor,
@@ -30,6 +29,7 @@ import { useOrderTarget } from '../../hooks/useOrderTarget';
 import { usePriceList } from '../../hooks/usePriceList';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { duration, ease, nativeDriver } from '../../motion';
+import { useMenuItem } from '../../store/menuStore';
 import { useOrderStore } from '../../store/orderStore';
 import { colors, shadowLifted } from '../../theme';
 import { formatRupees } from '../../utils/format';
@@ -50,7 +50,7 @@ const STYLE_OPTIONS = (['dry', 'gravy'] as StyleKey[]).map((s) => ({ key: s, lab
 /** Screen 3: pop-up to pick the type (Veg / Egg / Chicken, or Paneer), Dry / Gravy, Half / Full and quantity. */
 export default function ItemSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const item = getItem(String(id));
+  const item = useMenuItem(String(id));
   const insets = useSafeAreaInsets();
   const { isTablet, width, height } = useLayout();
   const addLine = useOrderStore((s) => s.addLine);
