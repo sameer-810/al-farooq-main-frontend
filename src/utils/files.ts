@@ -20,3 +20,6 @@ export async function pickTextFile(): Promise<string | null> {
   const res = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
   return res.canceled ? null : new File(res.assets[0].uri).text();
 }
+
+/** Reads a file another app opened this app with, e.g. a backup attached to an email. */
+export const readTextAt = (uri: string): Promise<string> => new File(uri).text();

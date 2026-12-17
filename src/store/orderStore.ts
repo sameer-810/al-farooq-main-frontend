@@ -6,7 +6,29 @@ import type { SizeKey, StyleKey, VariantKey } from '../data/menu';
 import { MAX_ORDERS_PER_TABLE, type Area } from '../data/tables';
 import { isSameDay } from '../utils/format';
 import { phoneKey } from '../utils/phone';
-import { tableExists } from './settingsStore';
+import { commit, useDocStore } from '../sync/docStore';
+import {
+  addPayment,
+  cancel,
+  close,
+  fromLine,
+  newOrder,
+  nextNo,
+  orderNoOf,
+  qtyOf,
+  reopen,
+  serverLineKey,
+  setMethods,
+  setPaid,
+  setUnpaid,
+  toOrder,
+  withItems,
+  withQty,
+  type Tender,
+} from '../sync/convert';
+import { newUid } from '../sync/syncCore';
+import type { PosData, ServerLine, ServerOrder } from '../sync/types';
+import { areaOf, tableExists, useSettingsStore } from './settingsStore';
 
 export type OrderType = 'dinein' | 'takeaway' | 'delivery';
 
@@ -59,11 +81,25 @@ export interface Order {
   no: number;
   type: OrderType;
   lines: CartLine[];
+  /** The dishes alone. */
+  subtotal: number;
+  /** Added to the bill: the AC charge, or tax on an older order. */
+  charges: { label: string; amount: number }[];
+  /** Only on older orders: this app gives no discounts. */
+  discount: number;
   total: number;
   createdAt: number;
   status: OrderStatus;
-  /** Takeaway / delivery: P (paid) or NP (to collect). Dine-in orders are paid when billed. */
+  /** P (paid) or NP (to collect). Dine-in orders are paid when billed, or closed as not paid. */
   paid: boolean;
+  /** Cash, UPI, or Split. Only means something once money was received. */
+  method: string;
+  /** Each payment, when the bill was paid in parts. */
+  parts: { method: string; amount: number }[];
+  /** Received so far. Less than the total for a part payment. */
+  amountPaid: number;
+  /** Marked "Not paid" at checkout. */
+  payLater: boolean;
   /** When it was closed or cancelled. */
   closedAt?: number;
   /** Dine-in only: table number (unique across Non-AC and AC). */
@@ -75,6 +111,10 @@ export interface Order {
 }
 
 export type NewLine = Omit<CartLine, 'key' | 'qty'>;
+
+/** How the customer pays. Null = not paid yet: the order goes to the Not paid list. */
+export type PayMethod = 'Cash' | 'UPI';
+export type Payment = PayMethod | null;
 
 export type ResumeResult = 'ok' | 'table-full' | 'table-removed' | 'missing';
 
@@ -101,10 +141,9 @@ interface OrderState {
   setCartCustomer: (customer: Customer) => void;
   /**
    * Saves the cart as an active takeaway or delivery order and empties the cart.
-   * Takeaway starts as paid (paid at the counter); delivery starts as not paid (collected on delivery).
    * A delivery needs its customer first: returns null without one.
    */
-  checkout: () => Order | null;
+  checkout: (payment: Payment) => Order | null;
   /** Corrects a delivery's customer details after checkout. */
   setOrderCustomer: (no: number, customer: Customer) => void;
 
@@ -118,15 +157,22 @@ interface OrderState {
    * its table. An order with no dishes leaves no record: it is removed completely.
    */
   cancelOrder: (no: number) => void;
-  /** Dine-in checkout: closes the order as paid and returns it for the bill. */
-  billOrder: (no: number) => Order | null;
+  /** Dine-in checkout: closes the order, paid or not, frees its table and returns it for the bill. */
+  billOrder: (no: number, payment: Payment) => Order | null;
 
   // Active / closed
-  togglePaid: (no: number) => void;
-  /** Takeaway handed over, or delivery delivered. `markPaid` also records the money as collected. */
-  completeOrder: (no: number, markPaid: boolean) => void;
+  setPayment: (no: number, payment: Payment) => void;
+  /** Takeaway handed over, or delivery delivered. `payment` also records the money as collected. */
+  completeOrder: (no: number, payment?: PayMethod) => void;
   resumeOrder: (no: number) => ResumeResult;
+  /** Payments page: money received in full, in part, or split over Cash and UPI. */
+  recordPayment: (no: number, tenders: Tender[]) => void;
+  /** Payments page: corrects how a bill was paid, one method per payment. */
+  changeMethods: (no: number, methods: string[]) => void;
 }
+
+/** The whole bill, or what is still missing after a part payment. */
+export const dueOf = (o: Order) => (o.paid ? 0 : Math.max(0, Math.round((o.total - o.amountPaid) * 100) / 100));
 
 const MAX_QTY = 99;
 
@@ -152,8 +198,6 @@ function bumpQty(lines: CartLine[], key: string, delta: number): CartLine[] {
     .map((l) => (l.key === key ? { ...l, qty: Math.min(MAX_QTY, l.qty + delta) } : l))
     .filter((l) => l.qty > 0);
 }
-
-const withLines = (o: Order, lines: CartLine[]): Order => ({ ...o, lines, total: sumLines(lines) });
 
 /* ---------------- read helpers (pure, usable in selectors) ---------------- */
 
@@ -207,18 +251,50 @@ export function orderPlace(o: Order, shared?: boolean): string {
   return `Table ${o.table}${seat}`;
 }
 
+/** Parcels the customer has not received yet, paid or not. Oldest first. */
+export const waitingOrders = (orders: Order[]) =>
+  orders.filter((o) => o.status === 'active' && o.type !== 'dinein').sort((a, b) => a.createdAt - b.createdAt);
+
+/**
+ * Money still to collect, newest first: bills closed without payment, and parcels that are not paid yet.
+ * Open tables are not in it, they pay at the end.
+ */
+export const unpaidOrders = (orders: Order[]) =>
+  orders
+    .filter((o) => !o.paid && o.total > 0 && (o.status === 'closed' || (o.status === 'active' && o.type !== 'dinein')))
+    .sort((a, b) => (b.closedAt ?? b.createdAt) - (a.closedAt ?? a.createdAt));
+
+const dishOf = (data: PosData, id: string) => data.menu.find((m) => m.id === id);
+
+function addServerLine(data: PosData, items: ServerLine[], line: NewLine, qty: number): ServerLine[] {
+  const key = lineKey(line);
+  const at = items.findIndex((l) => serverLineKey(l) === key);
+  if (at < 0) return [...items, fromLine(line, Math.min(MAX_QTY, qty), dishOf(data, line.itemId))];
+  return items.map((l, i) => (i === at ? withQty(l, Math.min(MAX_QTY, qtyOf(l) + qty)) : l));
+}
+
+const saveOrder = (no: number, fn: (o: ServerOrder, data: PosData) => ServerOrder) =>
+  commit((d) => ({ orders: d.orders.map((o) => (orderNoOf(o) === no ? fn(o, d) : o)) }));
+
+const addOrder = (order: ServerOrder, no: number) =>
+  commit((d) => ({ orders: [order, ...d.orders], nextOrderNo: no + 1 }));
+
+const paidAs = (o: ServerOrder, payment: Payment) => (payment ? setPaid(o, payment) : setUnpaid(o));
+
+/**
+ * The counter. `orders` follows the restaurant's data (`sync/docStore.ts`); the cart and the open tab belong to
+ * this device.
+ */
 export const useOrderStore = create<OrderState>()(
   persist(
     (set, get) => {
-      const updateOrder = (no: number, fn: (o: Order) => Order) =>
-        set((s) => ({ orders: s.orders.map((o) => (o.no === no ? fn(o) : o)) }));
+      const find = (no: number) => get().orders.find((o) => o.no === no);
 
       return {
         cart: [],
         cartType: 'takeaway',
         cartCustomer: null,
-        orders: [],
-        nextOrderNo: 1,
+        ...fromDoc(useDocStore.getState().data),
         hub: 'dinein',
         tableArea: 'nonac',
 
@@ -229,123 +305,130 @@ export const useOrderStore = create<OrderState>()(
 
         setCartCustomer: (cartCustomer) => set({ cartCustomer }),
 
-        setOrderCustomer: (no, customer) => updateOrder(no, (o) => ({ ...o, customer })),
+        setOrderCustomer: (no, c) =>
+          saveOrder(no, (o) => ({ ...o, customer: c.name.trim(), customerPhone: c.phone.trim(), address: c.address.trim() })),
 
         addLine: (line, qty) => set((s) => ({ cart: mergeLine(s.cart, line, qty) })),
 
         changeQty: (key, delta) => set((s) => ({ cart: bumpQty(s.cart, key, delta) })),
 
-        checkout: () => {
-          const { cart, cartType, cartCustomer, nextOrderNo, orders } = get();
+        checkout: (payment) => {
+          const { cart, cartType, cartCustomer } = get();
           if (cart.length === 0) return null;
           if (cartType === 'delivery' && !cartCustomer) return null;
-          const order: Order = {
-            no: nextOrderNo,
+          const { data } = useDocStore.getState();
+          const no = nextNo(data);
+          const order = newOrder({
+            no,
+            uid: newUid(),
             type: cartType,
-            lines: cart,
-            total: sumLines(cart),
-            createdAt: Date.now(),
-            status: 'active',
-            // Takeaway is usually paid at the counter, delivery on the doorstep. One tap on P / NP changes it.
-            paid: cartType === 'takeaway',
-            ...(cartType === 'delivery' && cartCustomer ? { customer: cartCustomer } : null),
-          };
-          set({ orders: [order, ...orders], nextOrderNo: nextOrderNo + 1, cart: [], cartCustomer: null });
-          return order;
+            items: cart.map((l) => fromLine(l, l.qty, dishOf(data, l.itemId))),
+            customer: cartType === 'delivery' ? cartCustomer : null,
+          });
+          addOrder(paidAs(order, payment), no);
+          set({ cart: [], cartCustomer: null });
+          return find(no) ?? null;
         },
 
         addToTable: (table, line, qty) => {
-          const { orders, nextOrderNo } = get();
-          const seat = freeSeat(orders, table);
+          const seat = freeSeat(get().orders, table);
           if (seat == null) return null;
-          const lines = mergeLine([], line, qty);
-          const order: Order = {
-            no: nextOrderNo,
+          const { data } = useDocStore.getState();
+          const no = nextNo(data);
+          const order = newOrder({
+            no,
+            uid: newUid(),
             type: 'dinein',
-            lines,
-            total: sumLines(lines),
-            createdAt: Date.now(),
-            status: 'active',
-            paid: false,
+            items: addServerLine(data, [], line, qty),
             table,
             seat,
-          };
-          set({ orders: [order, ...orders], nextOrderNo: nextOrderNo + 1 });
-          return order.no;
+            // Copied onto the order, so a later change in Settings does not change bills already running.
+            acCharge: areaOf(table) === 'ac' ? useSettingsStore.getState().acCharge : null,
+          });
+          addOrder(order, no);
+          return no;
         },
 
-        addToOrder: (no, line, qty) => updateOrder(no, (o) => withLines(o, mergeLine(o.lines, line, qty))),
+        addToOrder: (no, line, qty) => saveOrder(no, (o, d) => withItems(o, addServerLine(d, o.items ?? [], line, qty))),
 
-        changeOrderQty: (no, key, delta) => updateOrder(no, (o) => withLines(o, bumpQty(o.lines, key, delta))),
+        changeOrderQty: (no, key, delta) => {
+          // By position: the screen shows the lines in the saved order.
+          const at = find(no)?.lines.findIndex((l) => l.key === key) ?? -1;
+          if (at < 0) return;
+          saveOrder(no, (o) => {
+            const items = (o.items ?? [])
+              .map((l, i) => (i === at ? withQty(l, Math.min(MAX_QTY, qtyOf(l) + delta)) : l))
+              .filter((l) => qtyOf(l) > 0);
+            return withItems(o, items);
+          });
+        },
 
         cancelOrder: (no) => {
-          const order = get().orders.find((o) => o.no === no);
+          const order = find(no);
           if (!order || order.status === 'cancelled') return;
           if (order.lines.length === 0) {
-            set((s) => ({ orders: s.orders.filter((o) => o.no !== no) }));
+            commit((d) => ({ orders: d.orders.filter((o) => orderNoOf(o) !== no) }));
             return;
           }
-          updateOrder(no, (o) => ({ ...o, status: 'cancelled', closedAt: Date.now() }));
+          saveOrder(no, cancel);
         },
 
-        billOrder: (no) => {
-          const order = get().orders.find((o) => o.no === no);
+        billOrder: (no, payment) => {
+          const order = find(no);
           if (!order || order.lines.length === 0) return null;
-          const billed: Order = { ...withLines(order, order.lines), status: 'closed', paid: true, closedAt: Date.now() };
-          updateOrder(no, () => billed);
-          return billed;
+          saveOrder(no, (o) => close(paidAs(o, payment)));
+          return find(no) ?? null;
         },
 
-        togglePaid: (no) => updateOrder(no, (o) => ({ ...o, paid: !o.paid })),
+        setPayment: (no, payment) => saveOrder(no, (o) => paidAs(o, payment)),
 
-        completeOrder: (no, markPaid) =>
-          updateOrder(no, (o) => ({ ...o, status: 'closed', closedAt: Date.now(), paid: markPaid ? true : o.paid })),
+        completeOrder: (no, payment) => saveOrder(no, (o) => close(payment ? setPaid(o, payment) : o)),
 
         resumeOrder: (no) => {
           const { orders } = get();
-          const order = orders.find((o) => o.no === no);
+          const order = find(no);
           if (!order) return 'missing';
-          if (order.type === 'dinein' && order.table != null) {
+          if (order.type === 'dinein' && order.table) {
             if (!tableExists(order.table)) return 'table-removed';
             // Back on its table, in its old seat if that is still free.
             const seat = freeSeat(orders, order.table, order.seat);
             if (seat == null) return 'table-full';
-            updateOrder(no, (o) => ({ ...o, status: 'active', closedAt: undefined, seat }));
+            saveOrder(no, (o) => reopen(o, seat));
             return 'ok';
           }
-          updateOrder(no, (o) => ({ ...o, status: 'active', closedAt: undefined }));
+          saveOrder(no, (o) => reopen(o));
           return 'ok';
         },
+
+        recordPayment: (no, tenders) => saveOrder(no, (o) => addPayment(o, tenders)),
+
+        changeMethods: (no, methods) => saveOrder(no, (o) => setMethods(o, methods)),
       };
     },
     {
-      name: 'alfarooq-pos/orders',
-      version: 2,
+      name: 'alfarooq-pos/counter',
+      version: 1,
       storage: createJSONStorage(() => AsyncStorage),
-      // Saves from before Delivery have no cartType; the initial 'takeaway' fills it in.
       partialize: (s) => ({
         cart: s.cart,
         cartType: s.cartType,
         cartCustomer: s.cartCustomer,
-        orders: s.orders,
-        nextOrderNo: s.nextOrderNo,
         hub: s.hub,
         tableArea: s.tableArea,
       }),
-      migrate: (persisted, version) => {
-        const s = (persisted ?? {}) as Record<string, unknown>;
-        if (version < 2) {
-          // v1 saved every checkout as a finished bill.
-          type V1Order = Omit<Order, 'status' | 'paid' | 'closedAt'>;
-          const old = (s.orders as V1Order[] | undefined) ?? [];
-          s.orders = old.map((o): Order => ({ ...o, status: 'closed', paid: true, closedAt: o.createdAt }));
-          delete s.orderType;
-        }
-        return s as unknown as OrderState;
-      },
     },
   ),
 );
+
+function fromDoc(data: PosData) {
+  return { orders: data.orders.map(toOrder), nextOrderNo: nextNo(data) };
+}
+
+useDocStore.subscribe((s, before) => {
+  if (s.data.orders !== before.data.orders || s.data.nextOrderNo !== before.data.nextOrderNo) {
+    useOrderStore.setState(fromDoc(s.data));
+  }
+});
 
 /* Selectors that return plain numbers, so components only re-render when the value changes. */
 export const useCartCount = () => useOrderStore((s) => countLines(s.cart));

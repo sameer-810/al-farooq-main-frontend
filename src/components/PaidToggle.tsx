@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, View } from 'react-native';
 
-import { colors } from '../theme';
+import { colors, themedStyles } from '../theme';
 import { PressScale } from './AppButton';
 import { Txt } from './Txt';
 
@@ -48,7 +48,7 @@ export function CancelledChip() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   box: {
     borderRadius: 12,
     alignItems: 'center',
@@ -76,6 +76,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.redTint,
   },
   chipCancelled: {
-    backgroundColor: '#ECECEC',
+    backgroundColor: colors.track,
   },
-});
+}));

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Pressable, View } from 'react-native';
 
 import { AppButton } from '../../components/AppButton';
 import { Icon } from '../../components/Icon';
@@ -10,11 +10,10 @@ import { ConfirmDialog } from '../../components/PopCard';
 import { Segmented } from '../../components/Segmented';
 import { Txt } from '../../components/Txt';
 import { CASH_KIND_LABEL, useCashStore, type CashEntry, type CashKind } from '../../store/cashStore';
-import { useOrderStore } from '../../store/orderStore';
-import { colors } from '../../theme';
+import { useReport } from '../../hooks/useReport';
+import { colors, themedStyles } from '../../theme';
 import { inRange } from '../../utils/dates';
 import { formatDate, formatRupees, formatTime, plural } from '../../utils/format';
-import { buildReport } from '../../utils/report';
 
 const KINDS: CashKind[] = ['in', 'out', 'expense'];
 const NOTE_HINT: Record<CashKind, string> = {
@@ -25,21 +24,23 @@ const NOTE_HINT: Record<CashKind, string> = {
 
 /** Money received from orders, plus money added, taken out or spent, for any days. */
 export default function CashFlowScreen() {
-  const orders = useOrderStore((s) => s.orders);
   const entries = useCashStore((s) => s.entries);
   const removeEntry = useCashStore((s) => s.removeEntry);
   const period = usePeriod();
   const { from, to } = period.range;
   const [deleting, setDeleting] = useState<CashEntry | null>(null);
 
-  const sales = useMemo(() => buildReport(orders, { from, to }), [orders, from, to]);
+  const sales = useReport(from, to);
   const list = useMemo(
     () => entries.filter((e) => inRange(e.at, { from, to })).sort((a, b) => b.at - a.at),
     [entries, from, to],
   );
   const sumOf = (kind: CashKind) => list.reduce((s, e) => s + (e.kind === kind ? e.amount : 0), 0);
   const [moneyIn, moneyOut, spent] = KINDS.map(sumOf);
-  const balance = sales.paid.amount + moneyIn - moneyOut - spent;
+  const received = sales.paid.amount;
+  const balance = received + moneyIn - moneyOut - spent;
+  const spentCash = list.reduce((s, e) => s + (e.kind === 'expense' && e.method === 'Cash' ? e.amount : 0), 0);
+  const drawer = sales.received.cash + moneyIn - moneyOut - spentCash;
 
   return (
     <ManageScreen title="Cash flow" subtitle={period.label}>
@@ -50,13 +51,21 @@ export default function CashFlowScreen() {
           <KeyRow
             first
             label="Received from orders"
-            detail={plural(sales.paid.orders, 'paid order')}
-            value={formatRupees(sales.paid.amount)}
+            detail={`Cash ${formatRupees(sales.received.cash)} · UPI ${formatRupees(sales.received.upi)}${
+              sales.received.other > 0 ? ` · Other ${formatRupees(sales.received.other)}` : ''
+            }`}
+            value={formatRupees(received)}
           />
           <KeyRow label="Money in" value={`+ ${formatRupees(moneyIn)}`} />
           <KeyRow label="Money out" value={`− ${formatRupees(moneyOut)}`} />
           <KeyRow label="Expenses" value={`− ${formatRupees(spent)}`} />
           <KeyRow strong label="Balance" value={formatRupees(balance)} color={balance < 0 ? colors.red : colors.paid} />
+          <KeyRow
+            label="Cash in the drawer"
+            detail="Cash received and put in, less cash taken out and spent"
+            value={formatRupees(drawer)}
+            color={drawer < 0 ? colors.red : colors.ink}
+          />
         </View>
         {sales.unpaid.amount > 0 ? (
           <Txt size={13} color={colors.muted}>
@@ -78,7 +87,8 @@ export default function CashFlowScreen() {
                   {e.note}
                 </Txt>
                 <Txt size={12} color={colors.muted} tabular>
-                  {CASH_KIND_LABEL[e.kind]} · {from !== to ? `${formatDate(e.at)} · ` : ''}
+                  {CASH_KIND_LABEL[e.kind]}
+                  {e.kind === 'expense' ? ` (${e.method})` : ''} · {from !== to ? `${formatDate(e.at)} · ` : ''}
                   {formatTime(e.at)}
                 </Txt>
               </View>
@@ -105,7 +115,7 @@ export default function CashFlowScreen() {
           confirmLabel="Delete entry"
           cancelLabel="Keep entry"
           onConfirm={() => {
-            removeEntry(deleting.id);
+            removeEntry(deleting);
             setDeleting(null);
           }}
           onCancel={() => setDeleting(null)}
@@ -120,6 +130,7 @@ function AddEntry() {
   const [kind, setKind] = useState<CashKind>('expense');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
+  const [method, setMethod] = useState<'Cash' | 'UPI'>('Cash');
   const [tried, setTried] = useState(false);
 
   const value = Number(amount);
@@ -132,7 +143,7 @@ function AddEntry() {
       return;
     }
     Keyboard.dismiss();
-    addEntry({ kind, amount: value, note: note.trim() });
+    addEntry({ kind, amount: value, note: note.trim(), method: kind === 'expense' ? method : 'Cash' });
     setAmount('');
     setNote('');
     setTried(false);
@@ -157,6 +168,18 @@ function AddEntry() {
         placeholder="0"
         error={tried ? amountError : null}
       />
+      {kind === 'expense' ? (
+        <Segmented
+          options={[
+            { key: 'Cash', label: 'Cash' },
+            { key: 'UPI', label: 'UPI' },
+          ]}
+          value={method}
+          onChange={setMethod}
+          fontSize={14}
+          accessibilityLabel="Paid with"
+        />
+      ) : null}
       <TextField
         label="What for"
         value={note}
@@ -171,7 +194,7 @@ function AddEntry() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   flex: {
     flex: 1,
   },
@@ -193,4 +216,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

@@ -1,17 +1,17 @@
-import * as Print from 'expo-print';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Alert, BackHandler, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback } from 'react';
+import { BackHandler, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton } from '../../components/AppButton';
 import { Icon } from '../../components/Icon';
-import { Receipt, receiptHtml } from '../../components/Receipt';
+import { usePrintBill } from '../../components/PrintBill';
+import { Receipt } from '../../components/Receipt';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Txt } from '../../components/Txt';
 import { useLayout } from '../../hooks/useLayout';
 import { ORDER_TYPE_LABEL, orderPlace, tableOrders, useOrderStore } from '../../store/orderStore';
-import { colors, shadowLifted } from '../../theme';
+import { colors, shadowLifted, themedStyles } from '../../theme';
 
 /** Screen 5: the bill. `fresh=1` means it was just checked out (takeaway / delivery) or billed (dine-in). */
 export default function BillScreen() {
@@ -23,7 +23,7 @@ export default function BillScreen() {
   const dineIn = order?.type === 'dinein';
   const insets = useSafeAreaInsets();
   const { width, isTablet, gutter } = useLayout();
-  const [printing, setPrinting] = useState(false);
+  const { print, sheet } = usePrintBill();
 
   const goHome = useCallback(() => router.dismissTo('/'), []);
   // After a table's bill, go back to the tables.
@@ -50,18 +50,6 @@ export default function BillScreen() {
     }, [isFresh, done]),
   );
 
-  const print = async () => {
-    if (!order) return;
-    setPrinting(true);
-    try {
-      await Print.printAsync({ html: receiptHtml(order) });
-    } catch (e) {
-      Alert.alert('Could not print', e instanceof Error ? e.message : String(e));
-    } finally {
-      setPrinting(false);
-    }
-  };
-
   if (!order) {
     return (
       <View style={styles.screen}>
@@ -78,11 +66,13 @@ export default function BillScreen() {
 
   const paperWidth = Math.min(isTablet ? 400 : 360, width - gutter * 2);
   const leftOnTable = dineIn && order.table != null ? tableOrders(orders, order.table).length : 0;
-  const savedNote = dineIn
+  const paidNote = order.paid ? `Paid by ${order.method}` : 'In Not paid';
+  const placeNote = dineIn
     ? leftOnTable === 0
       ? `Table ${order.table} is free now`
       : `Table ${order.table} still has ${leftOnTable} ${leftOnTable === 1 ? 'order' : 'orders'}`
     : `Added to active ${ORDER_TYPE_LABEL[order.type].toLowerCase()} orders`;
+  const savedNote = `${paidNote} · ${placeNote}`;
   const freshTitle = dineIn ? `Bill · ${orderPlace(order)}` : 'Order placed';
 
   return (
@@ -100,7 +90,7 @@ export default function BillScreen() {
             <View style={styles.tick}>
               <Icon name="check" size={14} color="#FFFFFF" strokeWidth={2.6} />
             </View>
-            <Txt size={13} weight="medium" color={colors.ink}>
+            <Txt size={13} weight="medium" color={colors.ink} style={{ flexShrink: 1 }}>
               {savedNote}
             </Txt>
           </View>
@@ -111,10 +101,9 @@ export default function BillScreen() {
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12, paddingHorizontal: gutter }]}>
         <View style={[styles.actions, { maxWidth: 560 }]}>
           <AppButton
-            label={printing ? 'Opening…' : 'Print'}
+            label="Print"
             variant="outline"
-            onPress={print}
-            disabled={printing}
+            onPress={() => print(order)}
             height={isTablet ? 60 : 54}
             left={<Icon name="printer" size={20} color={colors.red} />}
             style={styles.flex}
@@ -130,11 +119,12 @@ export default function BillScreen() {
           ) : null}
         </View>
       </View>
+      {sheet}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -184,4 +174,4 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-});
+}));

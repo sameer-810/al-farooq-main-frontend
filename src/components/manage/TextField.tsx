@@ -1,16 +1,7 @@
 import { useState } from 'react';
-import {
-  Platform,
-  StyleSheet,
-  TextInput,
-  View,
-  type StyleProp,
-  type TextInputProps,
-  type TextStyle,
-  type ViewStyle,
-} from 'react-native';
+import { Platform, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 
-import { colors, fonts, radius } from '../../theme';
+import { colors, fonts, radius, themedStyles } from '../../theme';
 import { Icon, type IconName } from '../Icon';
 import { Txt } from '../Txt';
 
@@ -68,7 +59,7 @@ export function TextField({ label, hideLabel, optional, icon, prefix, error, sty
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   field: {
     gap: 6,
   },
@@ -97,4 +88,4 @@ const styles = StyleSheet.create({
     // The box shows focus in red; no extra browser ring.
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : null),
   },
-});
+}));

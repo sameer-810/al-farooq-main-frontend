@@ -1,8 +1,8 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { MAX_ORDERS_PER_TABLE, type TableDef } from '../data/tables';
 import { countLines, type Order } from '../store/orderStore';
-import { colors, radius } from '../theme';
+import { colors, radius, themedStyles } from '../theme';
 import { formatRupees, formatSince, plural } from '../utils/format';
 import { PressScale } from './AppButton';
 import { Icon } from './Icon';
@@ -92,7 +92,7 @@ export function TableCard({ table, orders, now, width, big, onPress }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: {
     borderRadius: radius.card,
     padding: 14,
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
   },
   freePressed: {
-    backgroundColor: '#F7F7F7',
+    backgroundColor: colors.pressed,
   },
   busy: {
     backgroundColor: colors.surface,
@@ -145,4 +145,4 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginBottom: -4,
   },
-});
+}));

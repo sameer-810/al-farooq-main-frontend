@@ -1,21 +1,22 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton } from '../../components/AppButton';
 import { CancelOrderDialog, CancelOrderTab } from '../../components/CancelOrder';
 import { Icon } from '../../components/Icon';
 import { OrderLineRow } from '../../components/OrderLineRow';
+import { PaySheet, answers } from '../../components/PaySheet';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { SwipeToComplete } from '../../components/SwipeToComplete';
 import { Txt } from '../../components/Txt';
 import { AREA_LABEL, MAX_ORDERS_PER_TABLE } from '../../data/tables';
 import { useLayout } from '../../hooks/useLayout';
 import { useNow } from '../../hooks/useNow';
-import { countLines, tableOrders, useOrderStore } from '../../store/orderStore';
+import { countLines, tableOrders, useOrderStore, type Payment } from '../../store/orderStore';
 import { areaOf } from '../../store/settingsStore';
-import { colors, radius, shadow, shadowLifted } from '../../theme';
+import { colors, radius, shadow, shadowLifted, themedStyles } from '../../theme';
 import { formatRupees, formatSince, formatTime, plural } from '../../utils/format';
 
 /** Screens 8 / 10: one dine-in order. Add more above the total, Share table below it, cart handle to check out. */
@@ -32,6 +33,8 @@ export default function DineOrderScreen() {
   // Keeps the order on screen while it is billed or cancelled and this screen is on its way out.
   const [leaving, setLeaving] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  /** Open while the payment is being taken. Tells the cart handle whether to finish or go back. */
+  const [paying, setPaying] = useState<{ finish: (done: boolean) => void } | null>(null);
 
   const order = orders.find((o) => o.no === orderNo);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/orders'));
@@ -65,12 +68,14 @@ export default function DineOrderScreen() {
   const addMore = () => router.push({ pathname: '/menu', params: { order: String(order.no) } });
   const share = () => router.push({ pathname: '/menu', params: { table: String(table) } });
 
-  const checkOut = () => {
+  const checkOut = () => new Promise<boolean>((finish) => setPaying({ finish }));
+
+  const pay = (payment: Payment) => {
     setLeaving(true);
-    const billed = billOrder(order.no);
-    if (!billed) return false;
-    router.replace({ pathname: '/bill/[no]', params: { no: String(billed.no), fresh: '1' } });
-    return true;
+    const billed = billOrder(order.no, payment);
+    paying?.finish(billed != null);
+    setPaying(null);
+    if (billed) router.replace({ pathname: '/bill/[no]', params: { no: String(billed.no), fresh: '1' } });
   };
 
   // Kept as a cancelled record (Closed orders, Resume) and the place on the table is freed.
@@ -169,6 +174,19 @@ export default function DineOrderScreen() {
         </ScrollView>
       )}
 
+      {paying ? (
+        <PaySheet
+          title={`Table ${table}${shared ? ` · Order ${order.seat ?? 1}` : ''}`}
+          amount={order.total}
+          reference={`BILL-${order.no}`}
+          {...answers(pay, 'Not paid')}
+          onCancel={() => {
+            paying.finish(false);
+            setPaying(null);
+          }}
+        />
+      ) : null}
+
       {confirmingCancel ? (
         <CancelOrderDialog order={order} onConfirm={cancel} onCancel={() => setConfirmingCancel(false)} />
       ) : null}
@@ -183,6 +201,16 @@ export default function DineOrderScreen() {
               height={isTablet ? 58 : 52}
               left={<Icon name="plus" size={20} color={colors.red} strokeWidth={2.4} />}
             />
+            {order.charges.map((c) => (
+              <View key={c.label} style={styles.totalRow}>
+                <Txt size={13} color={colors.muted}>
+                  {c.label}
+                </Txt>
+                <Txt size={15} weight="semibold" tabular>
+                  {formatRupees(c.amount)}
+                </Txt>
+              </View>
+            ))}
             <View style={styles.totalRow}>
               <Txt size={13} color={colors.muted}>
                 Total · {plural(count, 'item')}
@@ -212,7 +240,7 @@ export default function DineOrderScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -277,4 +305,4 @@ const styles = StyleSheet.create({
   full: {
     paddingVertical: 8,
   },
-});
+}));

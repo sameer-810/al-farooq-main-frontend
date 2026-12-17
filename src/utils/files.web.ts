@@ -17,3 +17,8 @@ export async function pickTextFile(): Promise<string | null> {
   const res = await DocumentPicker.getDocumentAsync({ type: '*/*', base64: false });
   return res.canceled ? null : ((await res.assets[0].file?.text()) ?? null);
 }
+
+/** Opening a file with the app exists only on phones. */
+export async function readTextAt(_uri: string): Promise<string> {
+  throw new Error('Choose the file here instead.');
+}

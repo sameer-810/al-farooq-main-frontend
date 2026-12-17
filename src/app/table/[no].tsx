@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton, PressScale } from '../../components/AppButton';
@@ -11,7 +11,7 @@ import { useLayout } from '../../hooks/useLayout';
 import { useNow } from '../../hooks/useNow';
 import { countLines, tableOrders, useOrderStore, type Order } from '../../store/orderStore';
 import { areaOf } from '../../store/settingsStore';
-import { colors, radius, shadow, shadowLifted } from '../../theme';
+import { colors, radius, shadow, shadowLifted, themedStyles } from '../../theme';
 import { formatRupees, formatSince, plural } from '../../utils/format';
 
 /** Screen 11: a shared table. Each group keeps its own order: Order 1, Order 2… */
@@ -113,7 +113,7 @@ function OrderCard({ order, now, big }: { order: Order; now: number; big: boolea
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -172,4 +172,4 @@ const styles = StyleSheet.create({
   footerBtn: {
     width: '100%',
   },
-});
+}));

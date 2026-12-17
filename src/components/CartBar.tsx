@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, View } from 'react-native';
 
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { duration, ease, nativeDriver } from '../motion';
-import { colors, radius, shadow } from '../theme';
+import { colors, radius, shadow, themedStyles } from '../theme';
 import { formatRupees, plural } from '../utils/format';
 import { PressScale } from './AppButton';
 import { Icon } from './Icon';
@@ -73,7 +73,7 @@ export function CartBar({ count, total, onPress, bottomInset }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   wrap: {
     position: 'absolute',
     left: 0,
@@ -103,4 +103,4 @@ const styles = StyleSheet.create({
   mid: {
     flex: 1,
   },
-});
+}));

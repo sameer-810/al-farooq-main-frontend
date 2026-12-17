@@ -1,28 +1,20 @@
 import { router } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-  type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  type ScrollViewInstance,
-} from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CartBar } from '../components/CartBar';
 import { CategoryRail } from '../components/CategoryRail';
 import { Icon, orderTypeIcon } from '../components/Icon';
 import { ItemCard } from '../components/ItemCard';
+import { TextField } from '../components/manage/TextField';
 import { Txt } from '../components/Txt';
-import { CATEGORIES, type CategoryId, type MenuItem } from '../data/menu';
+import { categoriesOf, matchesSearch, type CategoryId, type MenuItem } from '../data/menu';
 import { AREA_LABEL } from '../data/tables';
 import { useLayout } from '../hooks/useLayout';
 import { targetParams, useOrderTarget } from '../hooks/useOrderTarget';
 import { usePriceList } from '../hooks/usePriceList';
-import { useMenuItems, useMenuStore } from '../store/menuStore';
+import { useMenuItems } from '../store/menuStore';
 import {
   ORDER_TYPE_LABEL,
   countLines,
@@ -33,7 +25,8 @@ import {
   type CartLine,
 } from '../store/orderStore';
 import { areaOf } from '../store/settingsStore';
-import { colors } from '../theme';
+import { colors, themedStyles } from '../theme';
+import { plural } from '../utils/format';
 import { formatPhone } from '../utils/phone';
 
 const NO_LINES: CartLine[] = [];
@@ -55,8 +48,9 @@ export default function MenuScreen() {
   const cartCustomer = useOrderStore((s) => s.cartCustomer);
   const orders = useOrderStore((s) => s.orders);
   const nextOrderNo = useOrderStore((s) => s.nextOrderNo);
-  const menu = useMenuItems();
-  const soldOut = useMenuStore((s) => s.soldOut);
+  const allItems = useMenuItems();
+  const [searching, setSearching] = useState(false);
+  const [search, setSearch] = useState('');
 
   const tableOrder = target.kind === 'order' ? orders.find((o) => o.no === target.no) : undefined;
   const lines = target.kind === 'cart' ? cart : (tableOrder?.lines ?? NO_LINES);
@@ -81,7 +75,18 @@ export default function MenuScreen() {
     else router.push('/cart');
   };
 
-  const [active, setActive] = useState<CategoryId>(CATEGORIES[0].id);
+  // Only dishes sold for this kind of order, starred ones first in their section.
+  const kind = target.kind === 'cart' ? cartType : 'dinein';
+  const menu = useMemo(
+    () =>
+      allItems
+        .filter((m) => (!m.soldFor || m.soldFor.includes(kind)) && matchesSearch(m, search))
+        .sort((a, b) => Number(b.favorite ?? false) - Number(a.favorite ?? false)),
+    [allItems, kind, search],
+  );
+  const categories = useMemo(() => categoriesOf(menu), [menu]);
+
+  const [active, setActive] = useState<CategoryId>('rice');
   const activeRef = useRef(active);
   const scrollRef = useRef<ScrollViewInstance>(null);
   /** Measured heights. Positions are summed from these because web layout events do not report moves. */
@@ -94,11 +99,11 @@ export default function MenuScreen() {
   const columns = isTablet ? 2 : 1;
   const sections = useMemo(
     () =>
-      CATEGORIES.map((c) => {
+      categories.map((c) => {
         const items = menu.filter((m) => m.category === c.id);
         return { category: c, rows: chunk(items, columns), count: items.length };
       }),
-    [columns, menu],
+    [columns, menu, categories],
   );
 
   const inCartByItem = useMemo(() => {
@@ -109,7 +114,7 @@ export default function MenuScreen() {
 
   const topOf = (id: CategoryId) => {
     let y = 0;
-    for (const c of CATEGORIES) {
+    for (const c of categories) {
       if (c.id === id) break;
       y += headerH.current + (bodyH.current[c.id] ?? 0);
     }
@@ -130,19 +135,24 @@ export default function MenuScreen() {
     scrollRef.current?.scrollTo({ y: topOf(id), animated: false });
   };
 
-  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (Date.now() < lockUntil.current) return;
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (Date.now() < lockUntil.current || categories.length === 0) return;
     const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
     const y = contentOffset.y;
-    let current: CategoryId = CATEGORIES[0].id;
-    for (const c of CATEGORIES) {
+    let current: CategoryId = categories[0].id;
+    for (const c of categories) {
       if (topOf(c.id) <= y + 12) current = c.id;
     }
     if (y + layoutMeasurement.height >= contentSize.height - 2 && y > 0) {
-      current = CATEGORIES[CATEGORIES.length - 1].id;
+      current = categories[categories.length - 1].id;
     }
     setActiveCat(current);
-  }, []);
+  };
+
+  const closeSearch = () => {
+    setSearching(false);
+    setSearch('');
+  };
 
   const openItem = (item: MenuItem) =>
     router.push({ pathname: '/item/[id]', params: { id: item.id, ...targetParams(target) } });
@@ -165,7 +175,7 @@ export default function MenuScreen() {
           {s.category.label}
         </Txt>
         <Txt size={12} color={colors.muted}>
-          {s.count} items
+          {plural(s.count, 'item')}
         </Txt>
       </View>,
     );
@@ -188,7 +198,7 @@ export default function MenuScreen() {
                 layout={isTablet ? 'tile' : 'row'}
                 inCart={inCartByItem[item.id]}
                 list={list}
-                soldOut={soldOut.includes(item.id)}
+                soldOut={item.soldOut}
                 onPress={() => openItem(item)}
               />
             ))}
@@ -235,7 +245,7 @@ export default function MenuScreen() {
             style={({ pressed }) => [
               styles.customerPill,
               cartCustomer ? styles.customerPillSet : null,
-              pressed && { backgroundColor: cartCustomer ? '#F4CFCF' : colors.redTint },
+              pressed && { backgroundColor: cartCustomer ? colors.redTintPressed : colors.redTint },
             ]}
           >
             <Icon name="person" size={16} color={colors.red} strokeWidth={2.2} />
@@ -244,10 +254,36 @@ export default function MenuScreen() {
             </Txt>
           </Pressable>
         ) : null}
+        <Pressable
+          onPress={() => (searching ? closeSearch() : setSearching(true))}
+          accessibilityRole="button"
+          accessibilityLabel={searching ? 'Close search' : 'Search the menu'}
+          hitSlop={6}
+          style={({ pressed }) => [styles.back, pressed && { backgroundColor: colors.redTint }]}
+        >
+          <Icon name={searching ? 'close' : 'search'} size={22} />
+        </Pressable>
       </View>
 
+      {searching ? (
+        <TextField
+          label="Search the menu"
+          hideLabel
+          icon="search"
+          value={search}
+          onChangeText={(t) => {
+            setSearch(t);
+            scrollRef.current?.scrollTo({ y: 0, animated: false });
+          }}
+          placeholder="Dish name or quick code"
+          autoCorrect={false}
+          autoFocus
+          style={styles.search}
+        />
+      ) : null}
+
       <View style={styles.body}>
-        <CategoryRail active={active} onSelect={jumpTo} width={railWidth} isTablet={isTablet} />
+        <CategoryRail categories={categories} active={active} onSelect={jumpTo} width={railWidth} isTablet={isTablet} />
         <ScrollView
           ref={scrollRef}
           style={styles.list}
@@ -258,6 +294,11 @@ export default function MenuScreen() {
           contentContainerStyle={{ paddingHorizontal: isTablet ? 16 : 10 }}
         >
           {children}
+          {categories.length === 0 ? (
+            <Txt size={14} color={colors.muted} align="center" style={styles.none}>
+              {search ? 'No dish matches.' : 'The menu is empty. Add dishes in Menu & prices.'}
+            </Txt>
+          ) : null}
           <View style={{ height: tailSpacer }} />
         </ScrollView>
       </View>
@@ -267,7 +308,7 @@ export default function MenuScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -322,6 +363,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  search: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: colors.surface,
+  },
+  none: {
+    paddingVertical: 48,
+  },
   body: {
     flex: 1,
     flexDirection: 'row',
@@ -346,4 +395,4 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
   },
-});
+}));

@@ -1,7 +1,7 @@
-import { Linking, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Linking, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { Customer } from '../store/orderStore';
-import { colors, radius, shadow } from '../theme';
+import { colors, radius, shadow, themedStyles } from '../theme';
 import { formatPhone, telUrl } from '../utils/phone';
 import { PressScale } from './AppButton';
 import { Icon } from './Icon';
@@ -90,7 +90,7 @@ export function CustomerCard({ customer, onEdit, canCall = false, variant = 'car
             accessibilityRole="button"
             accessibilityLabel={`Call ${formatPhone(customer.phone)}`}
             hitSlop={6}
-            style={({ pressed }) => [styles.call, pressed && { backgroundColor: '#F4CFCF' }]}
+            style={({ pressed }) => [styles.call, pressed && { backgroundColor: colors.redTintPressed }]}
           >
             <Icon name="phone" size={14} color={colors.red} strokeWidth={2.2} />
             <Txt size={12} weight="semibold" color={colors.red}>
@@ -109,7 +109,7 @@ export function CustomerCard({ customer, onEdit, canCall = false, variant = 'car
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   flex: {
     flex: 1,
   },
@@ -179,4 +179,4 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     backgroundColor: colors.redTint,
   },
-});
+}));

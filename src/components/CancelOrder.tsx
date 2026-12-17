@@ -1,7 +1,7 @@
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable } from 'react-native';
 
 import type { Order } from '../store/orderStore';
-import { colors, shadow } from '../theme';
+import { colors, shadow, themedStyles } from '../theme';
 import { formatRupees } from '../utils/format';
 import { ConfirmDialog } from './PopCard';
 import { Txt } from './Txt';
@@ -66,7 +66,7 @@ export function CancelOrderDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   tab: {
     alignSelf: 'center',
     width: '62%',
@@ -79,4 +79,4 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 18,
     ...shadow,
   },
-});
+}));

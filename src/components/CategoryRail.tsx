@@ -1,11 +1,12 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 
-import { CATEGORIES, type CategoryId } from '../data/menu';
-import { colors } from '../theme';
+import type { Category, CategoryId } from '../data/menu';
+import { colors, themedStyles } from '../theme';
 import { CategoryIcon } from './PlateArt';
 import { Txt } from './Txt';
 
 interface Props {
+  categories: Category[];
   active: CategoryId;
   onSelect: (id: CategoryId) => void;
   width: number;
@@ -13,11 +14,11 @@ interface Props {
 }
 
 /** Narrow left index of the menu sections (scrolls when they don't all fit). */
-export function CategoryRail({ active, onSelect, width, isTablet }: Props) {
+export function CategoryRail({ categories, active, onSelect, width, isTablet }: Props) {
   return (
     <View style={[styles.rail, { width }]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        {CATEGORIES.map((c) => {
+        {categories.map((c) => {
           const on = c.id === active;
           return (
             <Pressable
@@ -53,7 +54,7 @@ export function CategoryRail({ active, onSelect, width, isTablet }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   rail: {
     backgroundColor: colors.surface,
     borderRightWidth: 1,
@@ -73,7 +74,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.redTint,
   },
   itemPressed: {
-    backgroundColor: '#F7F7F7',
+    backgroundColor: colors.pressed,
   },
   indicator: {
     position: 'absolute',
@@ -92,4 +93,4 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.3,
   },
-});
+}));

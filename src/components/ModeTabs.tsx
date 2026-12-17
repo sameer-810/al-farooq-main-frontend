@@ -1,8 +1,8 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Hub } from '../store/orderStore';
-import { colors } from '../theme';
+import { colors, themedStyles } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Txt } from './Txt';
 
@@ -71,7 +71,7 @@ export function ModeTabs({ value, onChange, counts, onHome, big }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -121,4 +121,4 @@ const styles = StyleSheet.create({
   subOn: {
     opacity: 0.88,
   },
-});
+}));

@@ -31,7 +31,16 @@ export type IconName =
   | 'settings'
   | 'search'
   | 'download'
-  | 'upload';
+  | 'upload'
+  | 'sun'
+  | 'moon'
+  | 'clock'
+  | 'wallet'
+  | 'star'
+  | 'lock'
+  | 'logout'
+  | 'camera'
+  | 'mail';
 
 /** The icon that stands for an order type. */
 export const orderTypeIcon = (type: OrderType): IconName => (type === 'dinein' ? 'dine-in' : type);
@@ -203,6 +212,52 @@ export function Icon({ name, size = 22, color = colors.ink, strokeWidth = 2 }: P
       )}
       {name === 'download' && <Path d="M12 4v11.5M7.5 11l4.5 4.5 4.5-4.5M4.5 20h15" {...common} />}
       {name === 'upload' && <Path d="M12 15.5V4.5M7.5 9L12 4.5 16.5 9M4.5 20h15" {...common} />}
+      {name === 'sun' && (
+        <>
+          <Circle cx="12" cy="12" r="4" {...common} />
+          <Path
+            d="M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M18.4 5.6l-1.3 1.3M6.9 17.1l-1.3 1.3"
+            {...common}
+          />
+        </>
+      )}
+      {name === 'moon' && <Path d="M20 14.2A8.2 8.2 0 0 1 9.8 4 8.2 8.2 0 1 0 20 14.2z" {...common} />}
+      {name === 'clock' && (
+        <>
+          <Circle cx="12" cy="12" r="8.5" {...common} />
+          <Path d="M12 7.5V12l3 2" {...common} />
+        </>
+      )}
+      {name === 'wallet' && (
+        <>
+          <Path d="M17 9V6H6.5a2.5 2.5 0 0 0 0 5M4 8.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1H6" {...common} />
+          <Circle cx="16.2" cy="14" r="0.6" {...common} />
+        </>
+      )}
+      {name === 'star' && (
+        <Path d="M12 4l2.4 5 5.5.7-4 3.8 1 5.5-4.9-2.7L7.1 19l1-5.5-4-3.8L9.6 9z" {...common} />
+      )}
+      {name === 'lock' && (
+        <>
+          <Rect x="5.5" y="10.5" width="13" height="9.5" rx="2" {...common} />
+          <Path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" {...common} />
+        </>
+      )}
+      {name === 'logout' && (
+        <Path d="M14 4.5H6.5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1H14M10.5 12H20M16.5 8.5L20 12l-3.5 3.5" {...common} />
+      )}
+      {name === 'camera' && (
+        <>
+          <Path d="M4 8.5a1 1 0 0 1 1-1h3L9.5 5h5L16 7.5h3a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" {...common} />
+          <Circle cx="12" cy="13" r="3.3" {...common} />
+        </>
+      )}
+      {name === 'mail' && (
+        <>
+          <Rect x="3.5" y="5.5" width="17" height="13" rx="2" {...common} />
+          <Path d="M4.5 7.5L12 13l7.5-5.5" {...common} />
+        </>
+      )}
       {name === 'home' && (
         <>
           <Path d="M4 11l8-7 8 7" {...common} />

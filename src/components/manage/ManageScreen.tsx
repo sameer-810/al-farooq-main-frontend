@@ -1,14 +1,14 @@
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLayout } from '../../hooks/useLayout';
-import { colors, radius, shadow } from '../../theme';
+import { colors, radius, shadow, themedStyles } from '../../theme';
 import { ScreenHeader } from '../ScreenHeader';
 import { Txt } from '../Txt';
 
-type Fallback = '/' | '/manage/menu';
+type Fallback = '/' | '/manage/menu' | '/platform';
 
 /** Back, or to `fallback` when the page was opened directly (a reload on the website). */
 export const goBack = (fallback: Fallback = '/') => (router.canGoBack() ? router.back() : router.replace(fallback));
@@ -184,7 +184,7 @@ export function EmptyText({ children }: { children: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -256,4 +256,4 @@ const styles = StyleSheet.create({
   empty: {
     paddingVertical: 8,
   },
-});
+}));

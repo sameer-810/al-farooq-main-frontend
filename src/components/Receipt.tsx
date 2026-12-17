@@ -1,10 +1,12 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 
 import type { RestaurantDetails } from '../data/menu';
-import { ORDER_TYPE_LABEL, lineTotal, type CartLine, type Order } from '../store/orderStore';
+import { lineName, paymentText } from '../print/receiptText';
+import type { Paper } from '../print/printerStore';
+import { ORDER_TYPE_LABEL, lineTotal, type Order } from '../store/orderStore';
 import { useRestaurant, useSettingsStore } from '../store/settingsStore';
-import { colors } from '../theme';
+import { colors, themedStyles } from '../theme';
 import { formatAmount, formatDate, formatRupees, formatTime } from '../utils/format';
 import { formatPhone } from '../utils/phone';
 import { Txt } from './Txt';
@@ -13,16 +15,10 @@ import { Txt } from './Txt';
 const placeOf = (o: Order) =>
   o.type === 'dinein' && o.table != null ? `${ORDER_TYPE_LABEL.dinein} · Table ${o.table}` : ORDER_TYPE_LABEL[o.type];
 
-/** "Ch. Manchurian Gravy (Half)" */
-const lineName = (l: CartLine) => {
-  const name = l.styleLabel ? `${l.billName} ${l.styleLabel}` : l.billName;
-  return l.sizeLabel ? `${name} (${l.sizeLabel})` : name;
-};
-
 function Dashed() {
   return (
     <Svg height={2} width="100%" style={styles.dashed}>
-      <Line x1="0" y1="1" x2="100%" y2="1" stroke="#BDBDBD" strokeWidth={1.5} strokeDasharray="5 4" />
+      <Line x1="0" y1="1" x2="100%" y2="1" stroke={colors.dash} strokeWidth={1.5} strokeDasharray="5 4" />
     </Svg>
   );
 }
@@ -48,6 +44,7 @@ function Zigzag({ width }: { width: number }) {
 export function Receipt({ order, width, details }: { order: Order; width: number; details?: RestaurantDetails }) {
   const saved = useRestaurant();
   const shop = details ?? saved;
+  const payment = paymentText(order);
   return (
     <View style={{ width }}>
       <View style={styles.paper} accessibilityLabel={`Bill for order ${order.no}`}>
@@ -65,6 +62,11 @@ export function Receipt({ order, width, details }: { order: Order; width: number
         {shop.phone ? (
           <Txt size={12} color={colors.muted} align="center">
             Ph: {shop.phone}
+          </Txt>
+        ) : null}
+        {shop.billTitle ? (
+          <Txt size={12} weight="semibold" align="center" style={styles.billTitle}>
+            {shop.billTitle}
           </Txt>
         ) : null}
         {shop.gstNo ? (
@@ -142,6 +144,17 @@ export function Receipt({ order, width, details }: { order: Order; width: number
 
         <Dashed />
 
+        {order.charges.length > 0 || order.discount > 0 ? (
+          <>
+            <SumRow label="Subtotal" amount={order.subtotal} />
+            {order.charges.map((c) => (
+              <SumRow key={c.label} label={c.label} amount={c.amount} />
+            ))}
+            {order.discount > 0 ? <SumRow label="Discount" amount={-order.discount} /> : null}
+            <Dashed />
+          </>
+        ) : null}
+
         <View style={styles.totalRow}>
           <Txt size={15} weight="semibold" style={styles.totalLabel}>
             TOTAL
@@ -153,6 +166,11 @@ export function Receipt({ order, width, details }: { order: Order; width: number
 
         <Dashed />
 
+        {payment ? (
+          <Txt size={13} weight="semibold" align="center">
+            {payment}
+          </Txt>
+        ) : null}
         <Txt size={13} weight="medium" color={colors.muted} align="center" style={styles.thanks}>
           {shop.thankYou}
         </Txt>
@@ -162,12 +180,24 @@ export function Receipt({ order, width, details }: { order: Order; width: number
   );
 }
 
+function SumRow({ label, amount }: { label: string; amount: number }) {
+  return (
+    <View style={styles.totalRow}>
+      <Txt size={14}>{label}</Txt>
+      <Txt size={14} weight="medium" tabular>
+        {formatRupees(amount)}
+      </Txt>
+    </View>
+  );
+}
+
 /* ---------- Printable HTML (same content, for the print dialog / PDF) ---------- */
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export function receiptHtml(order: Order): string {
+/** `paper` is the roll width in millimetres. Always black on white, also at night. */
+export function receiptHtml(order: Order, paper: Paper): string {
   const shop = useSettingsStore.getState().restaurant;
   const rows = order.lines
     .map(
@@ -178,6 +208,15 @@ export function receiptHtml(order: Order): string {
     )
     .join('');
   const opt = (s: string, prefix = '') => (s ? `<div class="c small">${prefix}${esc(s)}</div>` : '');
+  const sum = (label: string, amount: number) =>
+    `<div class="sum"><span>${esc(label)}</span><span>${formatRupees(amount)}</span></div>`;
+  const sums =
+    order.charges.length > 0 || order.discount > 0
+      ? `${sum('Subtotal', order.subtotal)}${order.charges.map((x) => sum(x.label, x.amount)).join('')}${
+          order.discount > 0 ? sum('Discount', -order.discount) : ''
+        }<hr />`
+      : '';
+  const payment = paymentText(order);
   const c = order.customer;
   const deliverTo = c
     ? `<hr /><div class="label">DELIVER TO</div>${c.name ? `<div class="cust">${esc(c.name)}</div>` : ''}<div>Ph: ${esc(
@@ -187,12 +226,14 @@ export function receiptHtml(order: Order): string {
   return `<!doctype html><html><head><meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <style>
-  @page { margin: 6mm; }
+  @page { margin: 3mm; }
   body { font-family: -apple-system, Roboto, 'Segoe UI', Arial, sans-serif; color: #1E1E1E; margin: 0; }
-  .slip { width: 72mm; margin: 0 auto; }
+  .slip { width: ${paper - 6}mm; margin: 0 auto; }
   .c { text-align: center; }
   .brand { font-size: 20px; font-weight: 700; letter-spacing: 1px; }
   .small { font-size: 11px; color: #555; }
+  .title { font-size: 12px; font-weight: 600; letter-spacing: 1px; margin-top: 2px; }
+  .sum { display: flex; justify-content: space-between; font-size: 12px; padding: 2px 0; }
   .sub { font-size: 11px; letter-spacing: 2px; color: #555; }
   hr { border: 0; border-top: 1px dashed #999; margin: 8px 0; }
   .meta { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; }
@@ -209,7 +250,7 @@ export function receiptHtml(order: Order): string {
 </style></head><body><div class="slip">
   <div class="c brand">${esc(shop.name.toUpperCase())}</div>
   <div class="c sub">${esc(shop.subtitle.toUpperCase())}</div>
-  ${opt(shop.addressLine)}${opt(shop.phone, 'Ph: ')}${opt(shop.gstNo, 'GST No: ')}
+  ${opt(shop.addressLine)}${opt(shop.phone, 'Ph: ')}${shop.billTitle ? `<div class="c title">${esc(shop.billTitle)}</div>` : ''}${opt(shop.gstNo, 'GST No: ')}
   <hr />
   <div class="meta"><span>Order #${order.no}</span><span>${esc(placeOf(order))}</span></div>
   <div class="small">${formatDate(order.createdAt)} · ${formatTime(order.createdAt)}</div>
@@ -217,13 +258,14 @@ export function receiptHtml(order: Order): string {
   <hr />
   <table><thead><tr><th class="q">QTY</th><th>ITEM</th><th class="a">AMT</th></tr></thead><tbody>${rows}</tbody></table>
   <hr />
-  <div class="total"><span>TOTAL</span><span class="v">₹${formatAmount(order.total)}</span></div>
+  ${sums}<div class="total"><span>TOTAL</span><span class="v">₹${formatAmount(order.total)}</span></div>
   <hr />
+  ${payment ? `<div class="c title">${esc(payment)}</div>` : ''}
   <div class="c small">${esc(shop.thankYou)}</div>
 </div></body></html>`;
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   paper: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: 6,
@@ -241,6 +283,10 @@ const styles = StyleSheet.create({
   sub: {
     letterSpacing: 2.5,
     marginTop: -2,
+  },
+  billTitle: {
+    letterSpacing: 1.2,
+    marginTop: 2,
   },
   dashed: {
     marginVertical: 12,
@@ -290,4 +336,4 @@ const styles = StyleSheet.create({
   thanks: {
     letterSpacing: 0.2,
   },
-});
+}));

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PressScale } from '../components/AppButton';
@@ -9,8 +9,8 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { Txt } from '../components/Txt';
 import { useLayout } from '../hooks/useLayout';
 import { useNow } from '../hooks/useNow';
-import { ORDER_TYPE_LABEL, countLines, orderPlace, useOrderStore, type Order } from '../store/orderStore';
-import { colors, radius, shadow } from '../theme';
+import { ORDER_TYPE_LABEL, countLines, dueOf, orderPlace, useOrderStore, type Order } from '../store/orderStore';
+import { colors, radius, shadow, themedStyles } from '../theme';
 import { formatDayHeading, formatRupees, formatTime, isSameDay, plural } from '../utils/format';
 import { formatPhone } from '../utils/phone';
 
@@ -32,14 +32,15 @@ export default function ClosedOrdersScreen() {
   const done = list.filter((o) => o.status === 'closed');
   const cancelled = list.length - done.length;
   const sum = done.reduce((s, o) => s + o.total, 0);
+  const due = done.reduce((s, o) => s + dueOf(o), 0);
 
   return (
     <View style={styles.screen}>
       <ScreenHeader
         title="Closed orders"
         subtitle={`${formatDayHeading(now)} · ${plural(done.length, 'order')} · ${formatRupees(sum)}${
-          cancelled ? ` · ${cancelled} cancelled` : ''
-        }`}
+          due ? ` · ${formatRupees(due)} not paid` : ''
+        }${cancelled ? ` · ${cancelled} cancelled` : ''}`}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/orders'))}
       />
       <FlatList
@@ -82,7 +83,7 @@ function ClosedRow({ order, big }: { order: Order; big: boolean }) {
     <PressScale
       onPress={() => router.push({ pathname: '/order/[no]', params: { no: String(order.no) } })}
       accessibilityRole="button"
-      accessibilityLabel={`Order ${order.no}, ${place}, ${formatRupees(order.total)}${cancelled ? ', cancelled' : ''}`}
+      accessibilityLabel={`Order ${order.no}, ${place}, ${formatRupees(order.total)}${cancelled ? ', cancelled' : order.paid ? '' : ', not paid'}`}
       style={(pressed) => [styles.row, { minHeight: big ? 80 : 72 }, pressed && { backgroundColor: colors.redTint }]}
     >
       <Txt size={big ? 20 : 18} weight="bold" tabular color={cancelled ? colors.faint : colors.ink} style={styles.no}>
@@ -100,7 +101,7 @@ function ClosedRow({ order, big }: { order: Order; big: boolean }) {
           {formatTime(order.closedAt ?? order.createdAt)}
         </Txt>
       </View>
-      {/* The amount paid, highlighted. A cancelled order's amount is struck out: it was not taken. */}
+      {/* The bill, highlighted. A cancelled order's amount is struck out: it was not taken. */}
       {cancelled ? (
         <View style={[styles.amount, styles.amountCancelled]}>
           <Txt size={11} weight="semibold" color={colors.muted} style={styles.cancelledTag}>
@@ -115,13 +116,18 @@ function ClosedRow({ order, big }: { order: Order; big: boolean }) {
           <Txt size={big ? 17 : 15} weight="bold" color={colors.red} tabular>
             {formatRupees(order.total)}
           </Txt>
+          {order.paid ? null : (
+            <Txt size={11} weight="semibold" color={colors.red} style={styles.cancelledTag}>
+              NOT PAID
+            </Txt>
+          )}
         </View>
       )}
     </PressScale>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -167,7 +173,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   amountCancelled: {
-    backgroundColor: '#F2F2F2',
+    backgroundColor: colors.trackSoft,
   },
   cancelledTag: {
     letterSpacing: 0.8,
@@ -181,4 +187,4 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 48,
   },
-});
+}));

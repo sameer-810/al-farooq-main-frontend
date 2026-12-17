@@ -1,7 +1,7 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import type { OrderType } from '../store/orderStore';
-import { colors, radius } from '../theme';
+import { colors, radius, themedStyles } from '../theme';
 import { PressScale } from './AppButton';
 import { Icon, type IconName } from './Icon';
 import { PopCard } from './PopCard';
@@ -77,7 +77,7 @@ export function NewOrderChooser({ big, onChoose, onCancel }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   body: {
     padding: 16,
     gap: 16,
@@ -124,4 +124,4 @@ const styles = StyleSheet.create({
     height: 80,
     borderRadius: 40,
   },
-});
+}));

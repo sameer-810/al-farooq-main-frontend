@@ -1,124 +1,136 @@
-import { CATEGORIES, RESTAURANT, type RestaurantDetails } from '../data/menu';
-import { MAX_TABLES_PER_AREA, type TableSetup } from '../data/tables';
-import { useCashStore, type CashEntry } from '../store/cashStore';
-import { useMenuStore, type MenuEdits } from '../store/menuStore';
-import { useOrderStore, type Order } from '../store/orderStore';
-import { useSettingsStore } from '../store/settingsStore';
+import { restaurantIdOf } from '../api/client';
+import { currentToken } from '../store/authStore';
+import { ORDER_TYPE_LABEL, useOrderStore } from '../store/orderStore';
+import { orderNoOf } from '../sync/convert';
+import { replaceAllData, useDocStore } from '../sync/docStore';
+import { deleteLocal, readLocal, writeLocal } from '../sync/localDb';
+import type { PosData, ServerOrder } from '../sync/types';
+import { toCsv } from './csv';
+import { toISODay } from './dates';
+import { formatTime } from './format';
 
-const APP = 'alfarooq-pos';
+/* Backup files are the same as those of the first Al-Farooq POS: each app restores the other's files. */
 
-export interface Backup {
-  savedAt: number;
-  orders: Order[];
-  nextOrderNo: number;
-  cash: CashEntry[];
-  menu: MenuEdits;
-  restaurant: RestaurantDetails;
-  tables: TableSetup;
+const APP = 'al-farooq-pos';
+
+const fileSafe = (s: string) => s.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'Restaurant';
+const restaurantName = () => useDocStore.getState().profile.name || 'Restaurant';
+
+export interface BackupFile {
+  name: string;
+  /** Every backup of this restaurant starts with this; the date follows. */
+  prefix: string;
+  json: string;
 }
 
-export function createBackup(): string {
-  const { orders, nextOrderNo } = useOrderStore.getState();
-  const { edited, removed, soldOut } = useMenuStore.getState();
-  const { restaurant, tables } = useSettingsStore.getState();
-  const data: Backup = {
-    savedAt: Date.now(),
-    orders,
-    nextOrderNo,
-    cash: useCashStore.getState().entries,
-    menu: { edited, removed, soldOut },
-    restaurant,
-    tables,
+/** Everything the restaurant has on the server, as one file. */
+export function createBackup(): BackupFile {
+  const { data } = useDocStore.getState();
+  const restaurant = restaurantName();
+  const prefix = `AlFarooq-Backup-${fileSafe(restaurant)}-`;
+  return {
+    prefix,
+    name: `${prefix}${toISODay(Date.now())}.json`,
+    json: JSON.stringify({
+      app: APP,
+      kind: 'backup',
+      version: 1,
+      restaurant,
+      owner: restaurantIdOf(currentToken()),
+      exportedAt: new Date().toISOString(),
+      orderCount: data.orders.length,
+      data,
+    }),
   };
-  return JSON.stringify({ app: APP, version: 1, ...data });
+}
+
+export interface PickedBackup {
+  restaurant: string;
+  /** 0 when the file does not say. */
+  savedAt: number;
+  sameRestaurant: boolean;
+  data: PosData;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const isText = (v: unknown): v is string => typeof v === 'string';
-const isOneOf = (v: unknown, options: string[]) => isText(v) && options.includes(v);
-const isCount = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_TABLES_PER_AREA;
-
-const isLine = (l: unknown) =>
-  isObject(l) && [l.key, l.itemId, l.name, l.billName].every(isText) && isNumber(l.qty) && isNumber(l.unitPrice);
-
-const isCustomer = (c: unknown) => isObject(c) && [c.name, c.phone, c.address].every(isText);
-
-const isOrder = (o: unknown) =>
-  isObject(o) &&
-  isNumber(o.no) &&
-  isOneOf(o.type, ['dinein', 'takeaway', 'delivery']) &&
-  isOneOf(o.status, ['active', 'closed', 'cancelled']) &&
-  isNumber(o.total) &&
-  isNumber(o.createdAt) &&
-  (o.customer == null || isCustomer(o.customer)) &&
-  Array.isArray(o.lines) &&
-  o.lines.every(isLine);
-
-const isCash = (e: unknown) =>
-  isObject(e) &&
-  isText(e.id) &&
-  isText(e.note) &&
-  isOneOf(e.kind, ['in', 'out', 'expense']) &&
-  isNumber(e.amount) &&
-  isNumber(e.at);
-
-const isPrice = (p: unknown) => isObject(p) && isNumber(p.full) && (p.half == null || isNumber(p.half));
-
-const isDish = (m: unknown) =>
-  isObject(m) &&
-  isText(m.id) &&
-  isText(m.name) &&
-  CATEGORIES.some((c) => c.id === m.category) &&
-  isObject(m.prices) &&
-  Object.keys(m.prices).length > 0 &&
-  Object.values(m.prices).every((p) => isObject(p) && isPrice(p.std) && isPrice(p.ac));
+const isList = (v: unknown) => Array.isArray(v) && v.every(isObject);
 
 /** Checks a backup file before anything is replaced. Throws with a message for the user. */
-export function readBackup(text: string): Backup {
+export function readBackup(text: string): PickedBackup {
   let b: unknown;
   try {
-    b = JSON.parse(text);
+    b = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
     b = null;
   }
-  if (!isObject(b) || b.app !== APP) throw new Error('That file is not an Al-Farooq POS backup.');
-  const { orders, cash, menu, restaurant, tables } = b;
-  const ok =
-    b.version === 1 &&
-    isNumber(b.savedAt) &&
-    isNumber(b.nextOrderNo) &&
-    Array.isArray(orders) &&
-    orders.every(isOrder) &&
-    Array.isArray(cash) &&
-    cash.every(isCash) &&
-    isObject(menu) &&
-    isObject(menu.edited) &&
-    Object.values(menu.edited).every(isDish) &&
-    Array.isArray(menu.removed) &&
-    Array.isArray(menu.soldOut) &&
-    isObject(restaurant) &&
-    Object.values(restaurant).every(isText) &&
-    isObject(tables) &&
-    isCount(tables.nonac) &&
-    isCount(tables.ac);
-  if (!ok) throw new Error('This backup is damaged or from a newer version of the app. Nothing was changed.');
-  return b as unknown as Backup;
+  if (!isObject(b) || b.app !== APP || b.kind !== 'backup' || !isObject(b.data)) {
+    throw new Error('That file is not an Al-Farooq POS backup.');
+  }
+  const { data } = b;
+  if (b.version !== 1 || !isList(data.orders) || !isList(data.menu)) {
+    throw new Error('This backup is damaged or from a newer version of the app. Nothing was changed.');
+  }
+  const me = restaurantIdOf(currentToken());
+  return {
+    restaurant: String(b.restaurant || 'Restaurant'),
+    savedAt: Date.parse(String(b.exportedAt)) || 0,
+    sameRestaurant: !b.owner || !me || String(b.owner) === me,
+    data: data as PosData,
+  };
 }
 
-/** Replaces everything on this device with the backup. */
-export function restoreBackup(b: Backup) {
-  const highest = b.orders.reduce((n, o) => Math.max(n, o.no), 0);
-  useSettingsStore.setState({
-    restaurant: { ...RESTAURANT, ...b.restaurant },
-    tables: { nonac: b.tables.nonac, ac: b.tables.ac },
-  });
-  useMenuStore.setState({ edited: b.menu.edited, removed: b.menu.removed, soldOut: b.menu.soldOut });
-  useCashStore.setState({ entries: b.cash });
-  useOrderStore.setState({
-    orders: b.orders,
-    nextOrderNo: Math.max(b.nextOrderNo, highest + 1),
-    cart: [],
-    cartCustomer: null,
-  });
+const sameOrderKey = (o: ServerOrder) => o.uid ?? `${orderNoOf(o)}|${o.createdAt ?? o.time ?? ''}`;
+
+/** How many orders are here now that the backup does not have: restoring loses them. */
+export function ordersLost(b: PickedBackup): number {
+  const inBackup = new Set(b.data.orders.map(sameOrderKey));
+  return useDocStore.getState().data.orders.filter((o) => !inBackup.has(sameOrderKey(o))).length;
+}
+
+/* The copy made before a restore, so it can be undone. Kept on this device, the latest one only. */
+const undoKey = () => `${restaurantIdOf(currentToken())}-before-restore`;
+
+/** Replaces the restaurant's data, on every device. What was there is kept here for `undoRestore`. */
+export async function restoreBackup(b: PickedBackup) {
+  const now = useDocStore.getState().data;
+  await writeLocal(undoKey(), { data: now, profile: { name: String(Date.now()) }, pendingSync: false, syncBase: null });
+  // Order numbers never go back: a number on a printed bill must not be used twice.
+  await replaceAllData({ ...b.data, nextOrderNo: Math.max(Number(now.nextOrderNo) || 1, Number(b.data.nextOrderNo) || 1) });
+}
+
+/** When the copy from before the last restore was made, or null. */
+export async function undoCopyAt(): Promise<number | null> {
+  const copy = await readLocal(undoKey());
+  return copy ? Number(copy.profile?.name) || null : null;
+}
+
+export async function undoRestore() {
+  const copy = await readLocal(undoKey());
+  if (!copy) return;
+  await replaceAllData(copy.data);
+  await deleteLocal(undoKey());
+}
+
+/** Every order as a spreadsheet. For reading only: a restore needs the backup file. */
+export function ordersCsv(): { name: string; text: string } {
+  const orders = [...useOrderStore.getState().orders].sort((a, b) => a.createdAt - b.createdAt);
+  const head = ['Date', 'Time', 'Order no', 'Type', 'Table', 'Customer', 'Phone', 'Items', 'Subtotal', 'Charges', 'Discount', 'Total', 'Amount paid', 'Method', 'Status'];
+  const rows = orders.map((o) => [
+    toISODay(o.createdAt),
+    formatTime(o.createdAt),
+    o.no,
+    ORDER_TYPE_LABEL[o.type],
+    o.table ?? '',
+    o.customer?.name ?? '',
+    o.customer?.phone ?? '',
+    o.lines.map((l) => `${l.qty} x ${l.billName}${l.sizeLabel ? ` (${l.sizeLabel})` : ''}`).join('; '),
+    o.subtotal,
+    o.charges.reduce((n, c) => n + c.amount, 0),
+    o.discount,
+    o.total,
+    o.amountPaid,
+    o.amountPaid > 0 ? o.method : '',
+    o.status === 'cancelled' ? 'Cancelled' : o.paid ? 'Paid' : 'Not paid',
+  ]);
+  return { name: `AlFarooq-Orders-${fileSafe(restaurantName())}-${toISODay(Date.now())}.csv`, text: toCsv([head, ...rows]) };
 }

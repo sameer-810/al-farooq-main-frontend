@@ -1,7 +1,6 @@
-import * as Print from 'expo-print';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 
 import { AppButton } from '../../components/AppButton';
 import { CancelOrderDialog, CancelOrderTab } from '../../components/CancelOrder';
@@ -9,12 +8,15 @@ import { CustomerCard } from '../../components/CustomerCard';
 import { Icon } from '../../components/Icon';
 import { OrderLineSummary } from '../../components/OrderLineRow';
 import { CancelledChip, PaidChip } from '../../components/PaidToggle';
+import { PaySheet } from '../../components/PaySheet';
 import { PopCard, type CloseFn } from '../../components/PopCard';
-import { receiptHtml } from '../../components/Receipt';
+import { usePrintBill } from '../../components/PrintBill';
 import { Txt } from '../../components/Txt';
 import { useLayout } from '../../hooks/useLayout';
-import { ORDER_TYPE_LABEL, countLines, orderPlace, useOrderStore } from '../../store/orderStore';
-import { colors } from '../../theme';
+import { paymentText } from '../../print/receiptText';
+import { ORDER_TYPE_LABEL, countLines, dueOf, orderPlace, useOrderStore } from '../../store/orderStore';
+import { showToast } from '../../store/toastStore';
+import { colors, themedStyles } from '../../theme';
 import { formatRupees, formatTime, plural } from '../../utils/format';
 
 /** Screen 14: what is in an order. Closed or cancelled orders get Resume; any order can be cancelled. */
@@ -29,21 +31,11 @@ export default function OrderDetailsScreen() {
   const [view] = useState(order?.status ?? 'active');
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [printing, setPrinting] = useState(false);
+  const setPayment = useOrderStore((s) => s.setPayment);
+  const [paying, setPaying] = useState(false);
+  const { print, sheet } = usePrintBill();
 
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/orders'));
-
-  const print = async () => {
-    if (!order) return;
-    setPrinting(true);
-    try {
-      await Print.printAsync({ html: receiptHtml(order) });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not open the print dialog.');
-    } finally {
-      setPrinting(false);
-    }
-  };
 
   const resume = (close: CloseFn) => {
     if (!order) return;
@@ -72,6 +64,8 @@ export default function OrderDetailsScreen() {
     close(goBack);
   };
 
+  // An open table pays at checkout; anything else that is not paid can be paid from here.
+  const canPay = order != null && view !== 'cancelled' && !order.paid && order.total > 0 && !(view === 'active' && order.type === 'dinein');
   const canCancel = order != null && view !== 'cancelled';
 
   return (
@@ -119,6 +113,7 @@ export default function OrderDetailsScreen() {
                 ? ` · ${view === 'cancelled' ? 'cancelled' : 'closed'} ${formatTime(order.closedAt)}`
                 : ''}{' '}
               · {plural(countLines(order.lines), 'item')}
+              {order.paid && view !== 'cancelled' ? ` · ${paymentText(order)}` : ''}
             </Txt>
 
             {order.type === 'delivery' ? (
@@ -146,6 +141,16 @@ export default function OrderDetailsScreen() {
               ))}
             </ScrollView>
 
+            {[...order.charges, ...(order.discount > 0 ? [{ label: 'Discount', amount: -order.discount }] : [])].map((c) => (
+              <View key={c.label} style={styles.chargeRow}>
+                <Txt size={14} color={colors.muted}>
+                  {c.label}
+                </Txt>
+                <Txt size={14} weight="medium" tabular>
+                  {formatRupees(c.amount)}
+                </Txt>
+              </View>
+            ))}
             <View style={styles.totalRow}>
               <Txt size={15} weight="semibold" style={styles.totalLabel}>
                 TOTAL
@@ -167,13 +172,22 @@ export default function OrderDetailsScreen() {
               </Txt>
             ) : null}
 
+            {canPay ? (
+              <AppButton
+                label={`Take payment · ${formatRupees(dueOf(order))}`}
+                onPress={() => setPaying(true)}
+                height={52}
+                left={<Icon name="cash" size={20} color="#FFFFFF" />}
+                style={styles.pay}
+              />
+            ) : null}
+
             <View style={styles.actions}>
               {view !== 'cancelled' ? (
                 <AppButton
-                  label={printing ? 'Opening…' : 'Print bill'}
+                  label="Print bill"
                   variant="outline"
-                  onPress={print}
-                  disabled={printing}
+                  onPress={() => print(order)}
                   height={52}
                   left={<Icon name="printer" size={20} color={colors.red} />}
                   style={styles.flex}
@@ -182,14 +196,29 @@ export default function OrderDetailsScreen() {
               {view !== 'active' ? (
                 <AppButton
                   label="Resume"
+                  variant={canPay ? 'outline' : 'solid'}
                   onPress={() => resume(close)}
                   height={52}
-                  left={<Icon name="resume" size={20} color="#FFFFFF" strokeWidth={2.2} />}
+                  left={<Icon name="resume" size={20} color={canPay ? colors.red : '#FFFFFF'} strokeWidth={2.2} />}
                   style={styles.flex}
                 />
               ) : null}
             </View>
 
+            {sheet}
+            {paying ? (
+              <PaySheet
+                title={`Order #${order.no}`}
+                amount={dueOf(order)}
+                reference={`BILL-${order.no}`}
+                onPaid={(method) => {
+                  setPayment(order.no, method);
+                  setPaying(false);
+                  showToast(`Order #${order.no} paid · ${method}`);
+                }}
+                onCancel={() => setPaying(false)}
+              />
+            ) : null}
             {confirming ? (
               <CancelOrderDialog order={order} onConfirm={() => cancel(close)} onCancel={() => setConfirming(false)} />
             ) : null}
@@ -200,7 +229,7 @@ export default function OrderDetailsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   missing: {
     padding: 24,
     gap: 16,
@@ -237,10 +266,20 @@ const styles = StyleSheet.create({
     flexGrow: 0,
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    borderColor: '#ECECEC',
+    borderColor: colors.track,
   },
   linesContent: {
     paddingHorizontal: 20,
+  },
+  chargeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 8,
+  },
+  pay: {
+    marginHorizontal: 16,
+    marginBottom: 10,
   },
   totalRow: {
     flexDirection: 'row',
@@ -268,4 +307,4 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-});
+}));

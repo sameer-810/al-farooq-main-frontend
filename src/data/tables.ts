@@ -23,7 +23,18 @@ export type TableSetup = Record<Area, number>;
 
 export const DEFAULT_TABLE_SETUP: TableSetup = { nonac: 4, ac: 6 };
 
-export const MAX_TABLES_PER_AREA = 40;
+export const MAX_TABLES_PER_AREA = 60;
+
+/**
+ * Extra added to a bill opened at an AC table, as a share of the bill or a fixed amount.
+ * With a charge set, AC tables pay the normal prices plus the charge; with 0 they pay the AC prices of the menu.
+ */
+export interface AcCharge {
+  type: 'percent' | 'amount';
+  value: number;
+}
+
+export const DEFAULT_AC_CHARGE: AcCharge = { type: 'percent', value: 0 };
 
 /** Which room a table is in, or undefined when there is no such table. */
 export function areaIn(setup: TableSetup, table: number): Area | undefined {

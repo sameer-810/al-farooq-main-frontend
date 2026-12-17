@@ -1,25 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-  type TextInputInstance,
-  type TextStyle,
-} from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, TextInput, View, type TextInputInstance, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton, PressScale } from '../components/AppButton';
 import { Icon, type IconName } from '../components/Icon';
+import { PaySheet, answers } from '../components/PaySheet';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Txt } from '../components/Txt';
 import { useLayout } from '../hooks/useLayout';
-import { lastCustomerFor, useCartTotal, useOrderStore, type Customer } from '../store/orderStore';
-import { colors, fonts, radius, shadow } from '../theme';
+import { lastCustomerFor, useCartTotal, useOrderStore, type Customer, type Payment } from '../store/orderStore';
+import { colors, fonts, radius, shadow, themedStyles } from '../theme';
 import { formatRupees } from '../utils/format';
 import { isValidPhone, phoneKey } from '../utils/phone';
 
@@ -52,6 +43,7 @@ export default function CustomerScreen() {
   const [focused, setFocused] = useState<'phone' | 'name' | 'address' | null>(null);
   // Errors show only after a first try at saving, not while the number is half typed.
   const [tried, setTried] = useState(false);
+  const [paying, setPaying] = useState(false);
 
   const phoneRef = useRef<TextInputInstance>(null);
   const nameRef = useRef<TextInputInstance>(null);
@@ -91,14 +83,14 @@ export default function CustomerScreen() {
       return;
     }
     setCartCustomer(customer);
-    if (checkingOut) {
-      const placed = checkout();
-      if (placed) {
-        router.replace({ pathname: '/bill/[no]', params: { no: String(placed.no), fresh: '1' } });
-        return;
-      }
-    }
-    back();
+    if (checkingOut) setPaying(true);
+    else back();
+  };
+
+  const pay = (payment: Payment) => {
+    setPaying(false);
+    const placed = checkout(payment);
+    if (placed) router.replace({ pathname: '/bill/[no]', params: { no: String(placed.no), fresh: '1' } });
   };
 
   return (
@@ -227,6 +219,16 @@ export default function CustomerScreen() {
           />
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {paying ? (
+        <PaySheet
+          title={`Order #${nextOrderNo}`}
+          amount={cartTotal}
+          reference={`BILL-${nextOrderNo}`}
+          {...answers(pay, 'Pay on delivery')}
+          onCancel={() => setPaying(false)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -280,7 +282,7 @@ function Field({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -358,4 +360,4 @@ const styles = StyleSheet.create({
   save: {
     marginTop: 4,
   },
-});
+}));

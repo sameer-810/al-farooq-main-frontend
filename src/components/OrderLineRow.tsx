@@ -1,7 +1,7 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { lineTotal, type CartLine } from '../store/orderStore';
-import { colors } from '../theme';
+import { colors, themedStyles } from '../theme';
 import { formatRupees } from '../utils/format';
 import { FoodMark } from './FoodMark';
 import { QtyStepper } from './QtyStepper';
@@ -75,7 +75,7 @@ export function OrderLineSummary({ line, first }: { line: CartLine; first: boole
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   line: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     borderTopWidth: 1,
-    borderTopColor: '#ECECEC',
+    borderTopColor: colors.track,
   },
   text: {
     flex: 1,
@@ -104,4 +104,4 @@ const styles = StyleSheet.create({
   total: {
     textAlign: 'right',
   },
-});
+}));

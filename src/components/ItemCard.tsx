@@ -1,7 +1,7 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
-import { hasHalf, startingPrice, variantsOf, type MenuItem, type PriceList } from '../data/menu';
-import { colors, radius, shadow } from '../theme';
+import { hasHalf, plainName, startingPrice, variantsOf, type MenuItem, type PriceList } from '../data/menu';
+import { colors, radius, shadow, themedStyles } from '../theme';
 import { formatRupees } from '../utils/format';
 import { PressScale } from './AppButton';
 import { FoodImage } from './FoodImage';
@@ -24,12 +24,13 @@ interface Props {
 
 function Marks({ item }: { item: MenuItem }) {
   const vs = variantsOf(item).filter((v) => v !== 'regular');
-  if (vs.length === 0) return null;
+  if (vs.length === 0 && !item.favorite) return null;
   return (
     <View style={styles.marks}>
       {vs.map((v) => (
         <FoodMark key={v} variant={v} size={15} />
       ))}
+      {item.favorite ? <Icon name="star" size={15} color={colors.egg} strokeWidth={2.4} /> : null}
     </View>
   );
 }
@@ -50,7 +51,7 @@ function PriceRow({
       {/* A price-only tile already shows its price as the title. */}
       {item.priceTitle ? (
         <Txt size={12} color={colors.muted}>
-          {item.name}
+          {plainName(item)}
         </Txt>
       ) : (
         <Txt size={15} weight="semibold" color={colors.red} tabular>
@@ -92,7 +93,7 @@ export function ItemCard({ item, onPress, layout, inCart = 0, list, soldOut = fa
   const multi = variantsOf(item).length > 1 || hasHalf(item, list);
   // Cold drinks and water have no name of their own: the price is the title.
   const title = item.priceTitle ? formatRupees(startingPrice(item, list)) : item.name;
-  const a11y = `${item.priceTitle ? `${item.name} ${title}` : item.name}${soldOut ? ', sold out' : ''}`;
+  const a11y = `${item.priceTitle ? `${plainName(item)} ${title}` : item.name}${soldOut ? ', sold out' : ''}`;
 
   if (layout === 'tile') {
     return (
@@ -129,7 +130,7 @@ export function ItemCard({ item, onPress, layout, inCart = 0, list, soldOut = fa
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.card,
@@ -146,7 +147,7 @@ const styles = StyleSheet.create({
     width: 100,
     height: 80,
     borderRadius: 10,
-    backgroundColor: '#F6F6F6',
+    backgroundColor: colors.tile,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -163,7 +164,7 @@ const styles = StyleSheet.create({
   },
   tileArt: {
     height: 128,
-    backgroundColor: '#F6F6F6',
+    backgroundColor: colors.tile,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -216,4 +217,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

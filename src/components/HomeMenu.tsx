@@ -1,9 +1,9 @@
 import { useCallback, useEffect } from 'react';
-import { Modal, Pressable, StyleSheet } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { colors, shadow } from '../theme';
+import { colors, shadow, themedStyles } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Txt } from './Txt';
 
@@ -34,6 +34,7 @@ export function HomeMenu({ top, right, items, onClose }: Props) {
   const p = useSharedValue(0);
   const closing = useSharedValue(false);
   const reduced = useReducedMotion();
+  const { height } = useWindowDimensions();
 
   useEffect(() => {
     p.set(withTiming(1, { duration: 160, easing: EASE_OUT }));
@@ -60,29 +61,31 @@ export function HomeMenu({ top, right, items, onClose }: Props) {
     <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => close()}>
       {/* Tap anywhere outside to close. No dimming: it is a small menu, not a dialog. */}
       <Pressable style={StyleSheet.absoluteFill} onPress={() => close()} accessibilityRole="button" accessibilityLabel="Close menu" />
-      <Animated.View style={[styles.card, { top: top + BUTTON + 6, right }, cardStyle]} accessibilityViewIsModal>
+      <Animated.View style={[styles.card, { top: top + BUTTON + 6, right, maxHeight: height - top - BUTTON - 22 }, cardStyle]} accessibilityViewIsModal>
         <Txt size={11} weight="semibold" color={colors.faint} style={styles.kicker}>
           MENU
         </Txt>
-        {items.map((item) => (
-          <Pressable
-            key={item.label}
-            onPress={() => close(item.onPress)}
-            accessibilityRole="menuitem"
-            style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.redTint }]}
-          >
-            <Icon name={item.icon} size={20} color={colors.red} />
-            <Txt size={15} weight="medium" style={styles.flex} numberOfLines={1}>
-              {item.label}
-            </Txt>
-          </Pressable>
-        ))}
+        <ScrollView showsVerticalScrollIndicator={false}>
+          {items.map((item) => (
+            <Pressable
+              key={item.label}
+              onPress={() => close(item.onPress)}
+              accessibilityRole="menuitem"
+              style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.redTint }]}
+            >
+              <Icon name={item.icon} size={20} color={colors.red} />
+              <Txt size={15} weight="medium" style={styles.flex} numberOfLines={1}>
+                {item.label}
+              </Txt>
+            </Pressable>
+          ))}
+        </ScrollView>
       </Animated.View>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   flex: {
     flex: 1,
   },
@@ -114,4 +117,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 10,
   },
-});
+}));

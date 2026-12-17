@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
-import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
@@ -15,7 +15,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Path } from 'react-native-svg';
 
-import { colors, radius, shadow } from '../theme';
+import { colors, radius, shadow, themedStyles } from '../theme';
 import { Icon } from './Icon';
 import { Txt } from './Txt';
 
@@ -195,7 +195,7 @@ export function SwipeToComplete({ children, label, onCommit, disabled = false, h
             <Svg width={HANDLE_W} height={height} style={styles.handleSvg}>
               <Path
                 d={`M${TIP} 0 H${HANDLE_W} V${height} H${TIP} L2 ${height / 2 + 6} Q0 ${height / 2} 2 ${height / 2 - 6} Z`}
-                fill={disabled ? '#C9C9C9' : colors.red}
+                fill={disabled ? colors.disabled : colors.red}
               />
             </Svg>
             <View style={styles.handleIcon}>
@@ -208,7 +208,7 @@ export function SwipeToComplete({ children, label, onCommit, disabled = false, h
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   shadow: {
     borderRadius: radius.card,
     backgroundColor: colors.surface,
@@ -267,4 +267,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

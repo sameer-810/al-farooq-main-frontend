@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '../theme';
+import { colors, themedStyles } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Txt } from './Txt';
 
@@ -58,7 +58,7 @@ export function ScreenHeader({ title, subtitle, onBack, backIcon = 'back', right
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -80,4 +80,4 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 4,
   },
-});
+}));

@@ -1,16 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  View,
-  type PressableProps,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { Animated, Pressable, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 
 import { duration, ease, nativeDriver } from '../motion';
-import { colors, radius } from '../theme';
+import { colors, radius, themedStyles } from '../theme';
 import { Txt } from './Txt';
 
 /** Wraps any pressable content with a quick scale-down while pressed. */
@@ -96,7 +88,7 @@ export function AppButton({
           borderWidth: 1.5,
           borderColor: colors.red,
         },
-        variant === 'light' && { backgroundColor: pressed ? '#F4CFCF' : colors.redTint },
+        variant === 'light' && { backgroundColor: pressed ? colors.redTintPressed : colors.redTint },
         disabled && styles.disabled,
       ]}
     >
@@ -109,7 +101,7 @@ export function AppButton({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   base: {
     borderRadius: radius.button,
     paddingHorizontal: 18,
@@ -125,4 +117,4 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.45,
   },
-});
+}));

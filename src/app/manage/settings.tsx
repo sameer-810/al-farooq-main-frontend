@@ -1,41 +1,38 @@
 import { useState } from 'react';
-import { Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Keyboard, useWindowDimensions, View } from 'react-native';
 
+import { restaurantIdOf } from '../../api/client';
+import { askToken, openSession } from '../../api/session';
 import { AppButton } from '../../components/AppButton';
-import { Icon } from '../../components/Icon';
 import { ManageScreen, Notice, Panel } from '../../components/manage/ManageScreen';
 import { TextField } from '../../components/manage/TextField';
-import { ConfirmDialog } from '../../components/PopCard';
+import { NewPassword } from '../../components/NewPassword';
 import { QtyStepper } from '../../components/QtyStepper';
 import { Receipt } from '../../components/Receipt';
+import { Segmented } from '../../components/Segmented';
 import { Txt } from '../../components/Txt';
 import { RESTAURANT, type RestaurantDetails } from '../../data/menu';
-import { AREAS, MAX_TABLES_PER_AREA, areaIn, type Area, type TableSetup } from '../../data/tables';
+import { AREAS, MAX_TABLES_PER_AREA, areaIn, type AcCharge, type Area, type TableSetup } from '../../data/tables';
 import { useLayout } from '../../hooks/useLayout';
+import { currentToken, useAuthStore } from '../../store/authStore';
 import { busyTables, useOrderStore, type Order } from '../../store/orderStore';
 import { useSettingsStore } from '../../store/settingsStore';
-import { colors } from '../../theme';
-import { createBackup, readBackup, restoreBackup, type Backup } from '../../utils/backup';
-import { toISODay } from '../../utils/dates';
-import { pickTextFile, saveTextFile } from '../../utils/files';
-import { formatDate, formatTime, plural } from '../../utils/format';
+import { showToast } from '../../store/toastStore';
+import { colors, themedStyles } from '../../theme';
 
 interface Result {
   text: string;
   bad?: boolean;
 }
 
-const failed = (e: unknown): Result => ({ bad: true, text: e instanceof Error ? e.message : 'Something went wrong.' });
-
-/** Bill details, number of tables, and a backup file of everything saved on this device. */
+/** Bill details, number of tables, the AC charge and the owner's password. */
 export default function SettingsScreen() {
-  // A restored backup brings its own bill details: the form starts over with them.
-  const [restored, setRestored] = useState(0);
   return (
-    <ManageScreen title="Settings" subtitle="Bill, tables and backup">
-      <BillDetails key={restored} />
+    <ManageScreen title="Settings" subtitle="Bill, tables and password">
+      <BillDetails />
       <Tables />
-      <BackupPanel onRestored={() => setRestored((n) => n + 1)} />
+      <AcChargePanel />
+      <PasswordPanel />
     </ManageScreen>
   );
 }
@@ -58,7 +55,14 @@ const SAMPLE: Order = {
       qty: 1,
     },
   ],
+  subtotal: 200,
+  charges: [],
+  discount: 0,
   total: 200,
+  method: 'Cash',
+  parts: [],
+  amountPaid: 200,
+  payLater: false,
   createdAt: Date.now(),
   status: 'closed',
   paid: true,
@@ -96,6 +100,7 @@ function BillDetails() {
       <TextField label="Address" optional value={form.addressLine} onChangeText={set('addressLine')} placeholder="Street, area, city" maxLength={120} />
       <TextField label="Phone" optional value={form.phone} onChangeText={set('phone')} placeholder="98765 43210" keyboardType="phone-pad" maxLength={30} />
       <TextField label="GST number" optional value={form.gstNo} onChangeText={set('gstNo')} placeholder="27AAAAA0000A1Z5" autoCapitalize="characters" autoCorrect={false} maxLength={20} />
+      <TextField label="Bill title" optional value={form.billTitle} onChangeText={set('billTitle')} placeholder={RESTAURANT.billTitle} maxLength={40} />
       <TextField label="Last line" optional value={form.thankYou} onChangeText={set('thankYou')} placeholder={RESTAURANT.thankYou} maxLength={80} />
 
       <Txt size={13} weight="semibold">
@@ -116,6 +121,7 @@ const rangeText = (from: number, count: number) =>
 
 function Tables() {
   const setup = useSettingsStore((s) => s.tables);
+  const acCharge = useSettingsStore((s) => s.acCharge);
   const setTables = useSettingsStore((s) => s.setTables);
   const orders = useOrderStore((s) => s.orders);
   const [error, setError] = useState<string | null>(null);
@@ -137,11 +143,11 @@ function Tables() {
       return;
     }
     setError(null);
-    setTables(next);
+    setTables(next, acCharge);
   };
 
   return (
-    <Panel title="Tables" note="AC tables are numbered after the Non-AC ones and use the AC prices. Changes save at once.">
+    <Panel title="Tables" note="AC tables are numbered after the Non-AC ones. Changes save at once.">
       {AREAS.map((a) => (
         <View key={a.id} style={styles.tableRow}>
           <View style={styles.flex}>
@@ -167,68 +173,88 @@ function Tables() {
   );
 }
 
-function BackupPanel({ onRestored }: { onRestored: () => void }) {
-  const orderCount = useOrderStore((s) => s.orders.length);
+/** Added to every bill on an AC table, or 0 to charge the menu's AC prices instead. */
+function AcChargePanel() {
+  const saved = useSettingsStore((s) => s.acCharge);
+  const tables = useSettingsStore((s) => s.tables);
+  const setTables = useSettingsStore((s) => s.setTables);
+  const [type, setType] = useState<AcCharge['type']>(saved.type);
+  const [value, setValue] = useState(saved.value ? String(saved.value) : '');
   const [result, setResult] = useState<Result | null>(null);
-  const [found, setFound] = useState<Backup | null>(null);
 
-  const save = async () => {
-    setResult(null);
-    try {
-      await saveTextFile(`alfarooq-backup-${toISODay(Date.now())}.json`, createBackup(), 'application/json');
-    } catch (e) {
-      setResult(failed(e));
+  const save = () => {
+    const n = Number(value || 0);
+    if (!Number.isFinite(n) || n < 0 || (type === 'percent' && n > 100)) {
+      setResult({ bad: true, text: type === 'percent' ? 'Enter a percentage from 0 to 100.' : 'Enter an amount.' });
+      return;
     }
-  };
-
-  const choose = async () => {
-    setResult(null);
-    try {
-      const text = await pickTextFile();
-      if (text != null) setFound(readBackup(text));
-    } catch (e) {
-      setResult(failed(e));
-    }
-  };
-
-  const restore = (b: Backup) => {
-    restoreBackup(b);
-    setFound(null);
-    setResult({ text: `Restored ${plural(b.orders.length, 'order')} from ${formatDate(b.savedAt)}.` });
-    onRestored();
+    Keyboard.dismiss();
+    setTables(tables, { type, value: n });
+    setResult({
+      text: n > 0 ? 'Saved. New orders on AC tables get this charge, with the normal prices.' : 'Saved. AC tables use the AC prices of the menu.',
+    });
   };
 
   return (
     <Panel
-      title="Backup"
-      note="Orders, cash entries, menu changes and settings are saved only on this device. Keep a copy somewhere else, such as Google Drive."
+      title="AC charge"
+      note="With a charge, AC tables pay the normal prices and the charge is a line of its own on the bill. Leave it empty to use the menu's AC prices."
     >
-      <AppButton label="Save a backup file" onPress={save} left={<Icon name="download" size={20} color="#FFFFFF" />} />
-      <AppButton
-        label="Restore from a backup"
-        variant="outline"
-        onPress={choose}
-        left={<Icon name="upload" size={20} color={colors.red} />}
+      <Segmented
+        options={[
+          { key: 'percent', label: 'Percent of the bill' },
+          { key: 'amount', label: 'Fixed amount' },
+        ]}
+        value={type}
+        onChange={(t) => {
+          setType(t);
+          setResult(null);
+        }}
+        fontSize={14}
+        accessibilityLabel="Kind of AC charge"
+      />
+      <TextField
+        label={type === 'percent' ? 'Percent' : 'Amount for each bill'}
+        prefix={type === 'percent' ? '%' : '₹'}
+        value={value}
+        onChangeText={(t) => {
+          setValue(t.replace(/[^\d.]/g, ''));
+          setResult(null);
+        }}
+        keyboardType="decimal-pad"
+        placeholder="No charge"
+        maxLength={6}
       />
       {result ? <Notice {...result} /> : null}
-      {found ? (
-        <ConfirmDialog
-          title="Replace everything on this device?"
-          message={`The backup is from ${formatDate(found.savedAt)}, ${formatTime(found.savedAt)} and has ${plural(
-            found.orders.length,
-            'order',
-          )}. The ${plural(orderCount, 'order')} here now, with the cash entries, menu changes and settings, will be replaced. This cannot be undone.`}
-          confirmLabel="Replace with backup"
-          cancelLabel="Keep what is here"
-          onConfirm={() => restore(found)}
-          onCancel={() => setFound(null)}
-        />
-      ) : null}
+      <AppButton label="Save AC charge" variant="outline" onPress={save} />
     </Panel>
   );
 }
 
-const styles = StyleSheet.create({
+function PasswordPanel() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Panel title="Password" note="Changing it signs you out on every other device.">
+      {open ? (
+        <NewPassword
+          token={currentToken()}
+          onDone={async (password) => {
+            // The server ended this sign-in too: sign in again with the new password.
+            const { lastLogin, remember } = useAuthStore.getState();
+            const login = restaurantIdOf(currentToken()) ?? lastLogin;
+            const answer = await askToken(login, password);
+            await openSession(answer.token, remember, lastLogin || login);
+            showToast('Password changed');
+          }}
+        />
+      ) : (
+        <AppButton label="Change password" variant="outline" onPress={() => setOpen(true)} />
+      )}
+    </Panel>
+  );
+}
+
+const styles = themedStyles(() => ({
   flex: {
     flex: 1,
   },
@@ -243,4 +269,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-});
+}));

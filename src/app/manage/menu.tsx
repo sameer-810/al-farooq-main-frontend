@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton } from '../../components/AppButton';
@@ -8,12 +8,16 @@ import { FoodMark } from '../../components/FoodMark';
 import { Icon } from '../../components/Icon';
 import { Chip, ChipRow, EmptyText, goBack } from '../../components/manage/ManageScreen';
 import { TextField } from '../../components/manage/TextField';
+import { ConfirmDialog } from '../../components/PopCard';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Txt } from '../../components/Txt';
-import { CATEGORIES, startingPrice, variantsOf, type CategoryId, type MenuItem } from '../../data/menu';
+import { categoriesOf, matchesSearch, plainName, startingPrice, variantsOf, type CategoryId, type MenuItem } from '../../data/menu';
 import { useLayout } from '../../hooks/useLayout';
 import { useMenuItems, useMenuStore } from '../../store/menuStore';
-import { colors, radius, shadow } from '../../theme';
+import { showToast } from '../../store/toastStore';
+import { planPrintedMenu } from '../../sync/convert';
+import { useDocStore } from '../../sync/docStore';
+import { colors, radius, shadow, themedStyles } from '../../theme';
 import { formatRupees, plural } from '../../utils/format';
 
 type Filter = 'all' | 'soldout' | CategoryId;
@@ -23,27 +27,31 @@ export default function ManageMenuScreen() {
   const insets = useSafeAreaInsets();
   const { gutter, maxContent } = useLayout();
   const menu = useMenuItems();
-  const soldOut = useMenuStore((s) => s.soldOut);
-  const removed = useMenuStore((s) => s.removed);
-  const restoreRemoved = useMenuStore((s) => s.restoreRemoved);
+  const saved = useDocStore((s) => s.data.menu);
   const toggleSoldOut = useMenuStore((s) => s.toggleSoldOut);
+  const toggleFavorite = useMenuStore((s) => s.toggleFavorite);
+  const applyPrintedMenu = useMenuStore((s) => s.applyPrintedMenu);
+  const [asking, setAsking] = useState(false);
+  const categories = useMemo(() => categoriesOf(menu), [menu]);
+  const soldOut = menu.filter((m) => m.soldOut).length;
+  // What bringing in the printed menu would change. Nothing to offer once it is in.
+  const plan = useMemo(() => planPrintedMenu(saved), [saved]);
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
 
   const list = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const rank = (m: MenuItem) => CATEGORIES.findIndex((c) => c.id === m.category);
+    const rank = (m: MenuItem) => categories.findIndex((c) => c.id === m.category);
     return menu
-      .filter((m) => filter === 'all' || (filter === 'soldout' ? soldOut.includes(m.id) : m.category === filter))
-      .filter((m) => m.name.toLowerCase().includes(q))
+      .filter((m) => filter === 'all' || (filter === 'soldout' ? m.soldOut : m.category === filter))
+      .filter((m) => matchesSearch(m, search))
       .sort((a, b) => rank(a) - rank(b));
-  }, [menu, soldOut, filter, search]);
+  }, [menu, categories, filter, search]);
 
   return (
     <View style={styles.screen}>
       <ScreenHeader
         title="Menu & prices"
-        subtitle={`${plural(menu.length, 'dish', 'dishes')}${soldOut.length ? ` · ${soldOut.length} sold out` : ''}`}
+        subtitle={`${plural(menu.length, 'dish', 'dishes')}${soldOut ? ` · ${soldOut} sold out` : ''}`}
         onBack={() => goBack()}
         right={
           <AppButton
@@ -71,13 +79,13 @@ export default function ManageMenuScreen() {
               icon="search"
               value={search}
               onChangeText={setSearch}
-              placeholder="Search dishes"
+              placeholder="Dish name or quick code"
               autoCorrect={false}
             />
             <ChipRow label="Show">
               <Chip label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
               <Chip label="Sold out" selected={filter === 'soldout'} onPress={() => setFilter('soldout')} />
-              {CATEGORIES.map((c) => (
+              {categories.map((c) => (
                 <Chip key={c.id} label={c.label} selected={filter === c.id} onPress={() => setFilter(c.id)} />
               ))}
             </ChipRow>
@@ -85,32 +93,67 @@ export default function ManageMenuScreen() {
         }
         ListEmptyComponent={<EmptyText>No dishes match.</EmptyText>}
         ListFooterComponent={
-          removed.length ? (
-            <AppButton
-              label={`Bring back ${plural(removed.length, 'deleted dish', 'deleted dishes')}`}
-              variant="outline"
-              fontSize={14}
-              onPress={restoreRemoved}
-              left={<Icon name="resume" size={18} color={colors.red} />}
-              style={styles.restore}
-            />
+          plan.changed + plan.added > 0 ? (
+            <View style={styles.printed}>
+              <Txt size={13} color={colors.muted}>
+                The new printed menu has other prices for {plural(plan.changed, 'dish', 'dishes')} and{' '}
+                {plural(plan.added, 'dish', 'dishes')} that are not here.
+              </Txt>
+              <AppButton
+                label="Use the new printed menu"
+                variant="outline"
+                fontSize={14}
+                onPress={() => setAsking(true)}
+                left={<Icon name="book" size={18} color={colors.red} />}
+              />
+            </View>
           ) : undefined
         }
         renderItem={({ item }) => (
-          <DishRow item={item} soldOut={soldOut.includes(item.id)} onToggle={() => toggleSoldOut(item.id)} />
+          <DishRow item={item} onToggle={() => toggleSoldOut(item.id)} onStar={() => toggleFavorite(item.id)} />
         )}
       />
+      {asking ? (
+        <ConfirmDialog
+          title="Use the new printed menu?"
+          message={`${plural(plan.changed, 'dish', 'dishes')} with the same name ${
+            plan.changed === 1 ? 'gets' : 'get'
+          } the printed types and prices, and ${plural(plan.added, 'dish', 'dishes')} ${
+            plan.added === 1 ? 'is' : 'are'
+          } added. ${plural(plan.kept, 'dish', 'dishes')} that ${
+            plan.kept === 1 ? 'is' : 'are'
+          } not on it stay as they are. Photos, stars and quick codes are kept. Every device gets the new prices.`}
+          confirmLabel="Use the printed menu"
+          cancelLabel="Keep my menu"
+          onConfirm={() => {
+            applyPrintedMenu();
+            setAsking(false);
+            showToast('The printed menu is in use');
+          }}
+          onCancel={() => setAsking(false)}
+        />
+      ) : null}
     </View>
   );
 }
 
-function DishRow({ item, soldOut, onToggle }: { item: MenuItem; soldOut: boolean; onToggle: () => void }) {
+function DishRow({ item, onToggle, onStar }: { item: MenuItem; onToggle: () => void; onStar: () => void }) {
+  const soldOut = item.soldOut ?? false;
   const std = startingPrice(item, 'std');
   const ac = startingPrice(item, 'ac');
   const marks = variantsOf(item).filter((v) => v !== 'regular');
-  const name = item.priceTitle ? `${item.name} ${formatRupees(std)}` : item.name;
+  const name = item.priceTitle ? `${plainName(item)} ${formatRupees(std)}` : item.name;
   return (
     <View style={styles.row}>
+      <Pressable
+        onPress={onStar}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: item.favorite ?? false }}
+        accessibilityLabel={`${name} favourite`}
+        style={({ pressed }) => [styles.star, pressed && { opacity: 0.6 }]}
+      >
+        <Icon name="star" size={21} color={item.favorite ? colors.egg : colors.line} strokeWidth={item.favorite ? 2.6 : 2} />
+      </Pressable>
       <Pressable
         onPress={() => router.push({ pathname: '/manage/dish', params: { id: item.id } })}
         accessibilityRole="button"
@@ -127,6 +170,7 @@ function DishRow({ item, soldOut, onToggle }: { item: MenuItem; soldOut: boolean
           <Txt size={13} color={colors.muted} tabular>
             from {formatRupees(std)}
             {ac !== std ? ` · AC ${formatRupees(ac)}` : ''}
+            {item.shortCode ? ` · ${item.shortCode}` : ''}
           </Txt>
         </View>
       </Pressable>
@@ -145,7 +189,7 @@ function DishRow({ item, soldOut, onToggle }: { item: MenuItem; soldOut: boolean
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -175,11 +219,9 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     minHeight: 64,
-    paddingLeft: 14,
-    paddingRight: 8,
+    paddingHorizontal: 6,
     paddingVertical: 10,
-    borderTopLeftRadius: radius.card,
-    borderBottomLeftRadius: radius.card,
+    borderRadius: 8,
   },
   meta: {
     flexDirection: 'row',
@@ -200,7 +242,14 @@ const styles = StyleSheet.create({
   toggleOff: {
     backgroundColor: colors.redTint,
   },
-  restore: {
-    marginTop: 12,
+  star: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-});
+  printed: {
+    marginTop: 12,
+    gap: 10,
+  },
+}));

@@ -1,6 +1,6 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
-import { colors } from '../theme';
+import { colors, themedStyles } from '../theme';
 import { Icon } from './Icon';
 import { Txt } from './Txt';
 
@@ -76,7 +76,7 @@ export function QtyStepper({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   wrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -103,4 +103,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 4,
   },
-});
+}));

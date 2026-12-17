@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ActiveOrdersView } from '../components/hub/ActiveOrdersView';
 import { TablesView } from '../components/hub/TablesView';
 import { ModeTabs } from '../components/ModeTabs';
 import { useLayout } from '../hooks/useLayout';
 import { useActiveCount, useBusyTableCount, useOrderStore } from '../store/orderStore';
-import { colors } from '../theme';
+import { colors, themedStyles } from '../theme';
 
 /** Dine In (tables), Take Away and Delivery (active orders) under one row of tabs. */
 export default function OrdersHubScreen() {
@@ -32,10 +32,10 @@ export default function OrdersHubScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
     overflow: 'hidden',
   },
-});
+}));

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
 
 import { AppButton } from '../../components/AppButton';
 import { Icon } from '../../components/Icon';
@@ -8,14 +8,15 @@ import { EmptyText, KeyRow, ManageScreen, Notice, Panel, StatTile, TileRow } fro
 import { PeriodPicker, usePeriod } from '../../components/manage/PeriodPicker';
 import { PaidChip } from '../../components/PaidToggle';
 import { Txt } from '../../components/Txt';
-import { ORDER_TYPE_LABEL, orderPlace, useOrderStore, type Order, type OrderType } from '../../store/orderStore';
+import { ORDER_TYPE_LABEL, orderPlace, type Order, type OrderType } from '../../store/orderStore';
+import { useReport } from '../../hooks/useReport';
 import { useRestaurant } from '../../store/settingsStore';
-import { colors, radius, shadow } from '../../theme';
+import { colors, radius, shadow, themedStyles } from '../../theme';
 import { toCsv, type Cell } from '../../utils/csv';
 import { toISODay, type DayRange } from '../../utils/dates';
 import { saveTextFile } from '../../utils/files';
 import { formatDate, formatRupees, formatTime, plural } from '../../utils/format';
-import { buildReport, orderDay, type Report } from '../../utils/report';
+import { orderDay, type Report } from '../../utils/report';
 
 const TYPES: OrderType[] = ['dinein', 'takeaway', 'delivery'];
 const TOP_DISHES = 10;
@@ -23,11 +24,10 @@ const BILLS_PER_PAGE = 30;
 
 /** Sales for any days: totals, order types, best sellers, day by day and every bill. Exports to a spreadsheet. */
 export default function ReportsScreen() {
-  const orders = useOrderStore((s) => s.orders);
   const restaurant = useRestaurant();
   const period = usePeriod();
   const { from, to } = period.range;
-  const report = useMemo(() => buildReport(orders, { from, to }), [orders, from, to]);
+  const report = useReport(from, to);
   const [error, setError] = useState<string | null>(null);
 
   const exportCsv = async () => {
@@ -66,12 +66,17 @@ export default function ReportsScreen() {
         />
         <StatTile label="Cancelled" value={String(report.cancelled.orders)} />
       </TileRow>
+      <TileRow>
+        <StatTile label="Received in cash" value={formatRupees(report.received.cash)} />
+        <StatTile label="Received by UPI" value={formatRupees(report.received.upi)} />
+        {report.received.other > 0 ? <StatTile label="Other" value={formatRupees(report.received.other)} /> : null}
+      </TileRow>
 
       <AppButton
         label="Export to Excel (CSV)"
         variant="outline"
         onPress={exportCsv}
-        disabled={report.orders.length === 0}
+        disabled={report.total.orders === 0}
         left={<Icon name="download" size={20} color={colors.red} />}
       />
       {error ? <Notice bad text={error} /> : null}
@@ -89,6 +94,12 @@ export default function ReportsScreen() {
           ))}
         </View>
       </Panel>
+
+      {report.hasStored ? (
+        <Txt size={13} color={colors.muted}>
+          Older days are kept as totals. Their dishes and bills are in the backups, not in the lists below.
+        </Txt>
+      ) : null}
 
       <Panel
         title="Best sellers"
@@ -190,6 +201,9 @@ function reportCsv(r: Report, name: string, range: DayRange): string {
     ['Orders', r.total.orders],
     ['Total sales (INR)', r.total.amount],
     ['Paid (INR)', r.paid.amount],
+    ['Received in cash (INR)', r.received.cash],
+    ['Received by UPI (INR)', r.received.upi],
+    ['Received in other ways (INR)', r.received.other],
     ['Not paid yet (INR)', r.unpaid.amount],
     ['Cancelled orders', r.cancelled.orders],
     [],
@@ -215,14 +229,14 @@ function reportCsv(r: Report, name: string, range: DayRange): string {
         .map((l) => `${l.qty} x ${[l.billName, l.styleLabel, l.sizeLabel && `(${l.sizeLabel})`].filter(Boolean).join(' ')}`)
         .join('; '),
       o.total,
-      o.paid ? 'Paid' : 'Not paid',
+      o.paid ? `Paid (${o.method})` : o.amountPaid > 0 ? `Part paid (${o.amountPaid})` : 'Not paid',
       o.status === 'active' ? 'Open' : 'Closed',
     ]),
   ];
   return toCsv(rows);
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   flex: {
     flex: 1,
   },
@@ -244,4 +258,4 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.line,
   },
-});
+}));

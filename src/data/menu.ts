@@ -15,6 +15,8 @@ export interface RestaurantDetails {
   phone: string;
   gstNo: string;
   thankYou: string;
+  /** Printed under the name, e.g. TAX INVOICE. */
+  billTitle: string;
 }
 
 export const RESTAURANT: RestaurantDetails = {
@@ -25,9 +27,24 @@ export const RESTAURANT: RestaurantDetails = {
   phone: '',
   gstNo: '',
   thankYou: 'Thank you, visit again!',
+  billTitle: 'TAX INVOICE',
 };
 
-export type CategoryId = 'rice' | 'noodles' | 'soup' | 'dishes' | 'chopsuey' | 'springroll' | 'kepsa' | 'drinks' | 'water';
+/** Sections with their own drawing and place in the list. */
+export type KnownCategory =
+  | 'rice'
+  | 'noodles'
+  | 'soup'
+  | 'dishes'
+  | 'chopsuey'
+  | 'springroll'
+  | 'kepsa'
+  | 'drinks'
+  | 'extras'
+  | 'water';
+
+/** One of the known sections, or the name of a section made in the app. */
+export type CategoryId = KnownCategory | (string & {});
 
 export interface Category {
   id: CategoryId;
@@ -43,6 +60,7 @@ export const CATEGORIES: Category[] = [
   { id: 'springroll', label: 'Spring Roll' },
   { id: 'kepsa', label: 'Kepsa' },
   { id: 'drinks', label: 'Cold Drinks' },
+  { id: 'extras', label: 'Extras' },
   { id: 'water', label: 'Water' },
 ];
 
@@ -78,11 +96,24 @@ export interface MenuItem {
   styles?: boolean;
   /** Nameless items (cold drinks, water): the card shows the price as its title. */
   priceTitle?: boolean;
+  /** The type is part of the name already ("Boiled Egg"): show its mark, but do not put it in front of the name. */
+  hideType?: boolean;
+  /** Still listed, but cannot be ordered right now. */
+  soldOut?: boolean;
+  /** Marked with a star: listed first in its section. */
+  favorite?: boolean;
+  /** Quick code for the counter, e.g. 72 or GS. Found by the search on the menu. */
+  shortCode?: string;
+  /** Order types it is sold for. Absent = all. */
+  soldFor?: OrderKind[];
   /** Short name used on the printed bill. Optional; built from the type and name otherwise. */
   billName?: string;
   /** Real photo, e.g. require('../../assets/food/fried-rice.jpg'). Falls back to the drawn plate. */
   image?: ImageSourcePropType;
 }
+
+/** Same words as the order types in the order store. */
+export type OrderKind = 'dinein' | 'takeaway' | 'delivery';
 
 export const VARIANT_ORDER: VariantKey[] = ['veg', 'egg', 'nonveg', 'regular'];
 
@@ -256,9 +287,26 @@ export function variantLabel(item: MenuItem, v: VariantKey): string {
 
 /** Name with its type in front, unless the name already says it: "Chicken Lollypop", "Paneer Chilly". */
 export function displayName(item: MenuItem, v: VariantKey): string {
-  if (v === 'regular') return item.name;
+  if (v === 'regular' || item.hideType) return item.name;
   const label = variantLabel(item, v);
   return item.name.toLowerCase().startsWith(label.toLowerCase()) ? item.name : `${label} ${item.name}`;
+}
+
+/** "Cold Drink" for "Cold Drink (₹20)": its card already shows the price as the title. */
+export const plainName = (item: MenuItem): string => item.name.replace(/\s*\(₹\d+\)$/, '');
+
+/** The sections in use, in menu order. Sections made in the app come last. */
+export function categoriesOf(items: MenuItem[]): Category[] {
+  const used = new Set<string>(items.map((m) => m.category));
+  const known = CATEGORIES.filter((c) => used.has(c.id));
+  const made = [...used].filter((id) => !CATEGORIES.some((c) => c.id === id)).sort();
+  return [...known, ...made.map((id) => ({ id, label: id }))];
+}
+
+/** Finds a dish by any part of its name, or by its quick code. */
+export function matchesSearch(item: MenuItem, search: string): boolean {
+  const q = search.trim().toLowerCase();
+  return q === '' || item.name.toLowerCase().includes(q) || (item.shortCode ?? '').toLowerCase().startsWith(q);
 }
 
 export function priceFor(item: MenuItem, v: VariantKey, list: PriceList): Price | undefined {
@@ -288,7 +336,7 @@ export function startingPrice(item: MenuItem, list: PriceList): number {
 
 export function billNameOf(item: MenuItem, v: VariantKey): string {
   if (item.billName) return item.billName;
-  if (v === 'regular') return item.name;
+  if (v === 'regular' || item.hideType) return item.name;
   // A relabelled type (Paneer) already names the dish; otherwise the short prefix: "Ch. Fried Rice".
   if (item.labels?.[v]) return displayName(item, v);
   return `${BILL_PREFIX[v]} ${item.name}`;

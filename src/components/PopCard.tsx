@@ -1,10 +1,10 @@
 import { useCallback, useEffect, type ReactNode } from 'react';
-import { BackHandler, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { BackHandler, Modal, Pressable, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { colors, shadow } from '../theme';
+import { colors, shadow, themedStyles } from '../theme';
 import { AppButton } from './AppButton';
 import { Txt } from './Txt';
 
@@ -126,7 +126,7 @@ export function ConfirmDialog({ title, message, confirmLabel, cancelLabel = 'Can
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   root: {
     position: 'absolute',
     top: 0,
@@ -170,4 +170,4 @@ const styles = StyleSheet.create({
   message: {
     marginBottom: 8,
   },
-});
+}));

@@ -1,16 +1,18 @@
 import { router } from 'expo-router';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton } from '../components/AppButton';
 import { CustomerCard } from '../components/CustomerCard';
 import { Icon, orderTypeIcon } from '../components/Icon';
 import { OrderLineRow } from '../components/OrderLineRow';
+import { PaySheet, answers } from '../components/PaySheet';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Txt } from '../components/Txt';
 import { useLayout } from '../hooks/useLayout';
-import { ORDER_TYPE_LABEL, useCartCount, useCartTotal, useOrderStore } from '../store/orderStore';
-import { colors, radius, shadow, shadowLifted } from '../theme';
+import { ORDER_TYPE_LABEL, useCartCount, useCartTotal, useOrderStore, type Payment } from '../store/orderStore';
+import { colors, radius, shadow, shadowLifted, themedStyles } from '../theme';
 import { formatRupees, plural } from '../utils/format';
 
 /** Screen 4: the takeaway or delivery order being built, with Add more / Checkout. */
@@ -26,6 +28,7 @@ export default function CartScreen() {
   const count = useCartCount();
   const total = useCartTotal();
   const delivery = cartType === 'delivery';
+  const [paying, setPaying] = useState(false);
 
   const addMore = () => router.dismissTo('/menu');
   const editCustomer = () => router.push('/customer');
@@ -36,7 +39,12 @@ export default function CartScreen() {
       router.push({ pathname: '/customer', params: { next: 'checkout' } });
       return;
     }
-    const order = checkout();
+    setPaying(true);
+  };
+
+  const pay = (payment: Payment) => {
+    setPaying(false);
+    const order = checkout(payment);
     if (order) router.push({ pathname: '/bill/[no]', params: { no: String(order.no), fresh: '1' } });
   };
 
@@ -124,11 +132,21 @@ export default function CartScreen() {
           </View>
         </View>
       </View>
+
+      {paying ? (
+        <PaySheet
+          title={`Order #${nextOrderNo}`}
+          amount={total}
+          reference={`BILL-${nextOrderNo}`}
+          {...answers(pay, delivery ? 'Pay on delivery' : 'Not paid yet')}
+          onCancel={() => setPaying(false)}
+        />
+      ) : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -195,4 +213,4 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-});
+}));

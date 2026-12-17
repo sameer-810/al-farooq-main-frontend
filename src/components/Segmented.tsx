@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { colors } from '../theme';
+import { colors, themedStyles } from '../theme';
 import { Txt } from './Txt';
 
 export interface SegmentOption<K extends string> {
@@ -69,7 +69,7 @@ export function Segmented<K extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   track: {
     flexDirection: 'row',
     backgroundColor: colors.surface,
@@ -88,4 +88,4 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     paddingHorizontal: 8,
   },
-});
+}));

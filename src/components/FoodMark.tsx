@@ -8,19 +8,13 @@ interface Props {
   size?: number;
 }
 
-const COLOR: Record<Exclude<VariantKey, 'regular'>, string> = {
-  veg: colors.veg,
-  egg: colors.egg,
-  nonveg: colors.nonveg,
-};
-
 /**
  * Indian food-type mark: a square outline with a symbol inside.
  * Veg = dot, Non-veg = triangle, Egg = egg shape. 'regular' draws nothing.
  */
 export function FoodMark({ variant, size = 16 }: Props) {
   if (variant === 'regular') return null;
-  const c = COLOR[variant];
+  const c = colors[variant];
   return (
     <Svg width={size} height={size} viewBox="0 0 16 16" accessibilityLabel={variant}>
       <Rect x="0.9" y="0.9" width="14.2" height="14.2" rx="2.2" fill="#FFFFFF" stroke={c} strokeWidth="1.6" />

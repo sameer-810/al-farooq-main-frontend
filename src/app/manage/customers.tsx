@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 
 import { Icon } from '../../components/Icon';
 import { EmptyText, ManageScreen, Panel } from '../../components/manage/ManageScreen';
 import { TextField } from '../../components/manage/TextField';
 import { Txt } from '../../components/Txt';
 import { useOrderStore } from '../../store/orderStore';
-import { colors } from '../../theme';
+import { colors, themedStyles } from '../../theme';
 import { formatDate, formatRupees, plural } from '../../utils/format';
 import { formatPhone, telUrl } from '../../utils/phone';
 import { buildCustomers, type CustomerSummary } from '../../utils/report';
@@ -76,7 +76,7 @@ function CustomerPanel({ customer: c }: { customer: CustomerSummary }) {
           onPress={() => Linking.openURL(telUrl(c.phone)).catch(() => {})}
           accessibilityRole="button"
           accessibilityLabel={`Call ${c.name || formatPhone(c.phone)}`}
-          style={({ pressed }) => [styles.call, pressed && { backgroundColor: '#F4CFCF' }]}
+          style={({ pressed }) => [styles.call, pressed && { backgroundColor: colors.redTintPressed }]}
         >
           <Icon name="phone" size={20} color={colors.red} />
         </Pressable>
@@ -98,7 +98,7 @@ function CustomerPanel({ customer: c }: { customer: CustomerSummary }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   flex: {
     flex: 1,
   },
@@ -115,4 +115,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

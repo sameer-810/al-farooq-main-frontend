@@ -1,6 +1,6 @@
 import Svg, { Circle, Ellipse, G, Line, Path, Rect } from 'react-native-svg';
 
-import type { CategoryId } from '../data/menu';
+import type { CategoryId, KnownCategory } from '../data/menu';
 import { colors } from '../theme';
 
 /* Drawn food pictures, one per category, used until real photos are added. */
@@ -218,7 +218,7 @@ function Water() {
   );
 }
 
-const ART: Record<CategoryId, () => React.JSX.Element> = {
+const ART: Record<KnownCategory, () => React.JSX.Element> = {
   rice: Rice,
   noodles: Noodles,
   soup: Soup,
@@ -227,11 +227,15 @@ const ART: Record<CategoryId, () => React.JSX.Element> = {
   springroll: SpringRoll,
   kepsa: Kepsa,
   drinks: Drink,
+  extras: Gravy,
   water: Water,
 };
 
+/** Sections made in the app have no drawing of their own: they borrow the one of Dishes. */
+const artOf = (category: CategoryId): KnownCategory => (category in ART ? (category as KnownCategory) : 'dishes');
+
 export function PlateArt({ category, width = 160 }: { category: CategoryId; width?: number }) {
-  const Art = ART[category];
+  const Art = ART[artOf(category)];
   return (
     <Svg width={width} height={(width * 120) / 160} viewBox="0 0 160 120">
       <Art />
@@ -291,7 +295,7 @@ export function CategoryIcon({
           <Path d="M12.5 6l2-4" {...s} />
         </>
       )}
-      {category === 'dishes' && (
+      {artOf(category) === 'dishes' && (
         <>
           <Path d="M3 12h18" {...s} />
           <Path d="M4.5 12c0 4.1 3.4 7.5 7.5 7.5s7.5-3.4 7.5-7.5" {...s} />
@@ -312,6 +316,12 @@ export function CategoryIcon({
         <>
           <Rect x="2.5" y="7" width="15" height="5" rx="2.5" transform="rotate(-18 10 9.5)" {...s} />
           <Rect x="6.5" y="12.5" width="15" height="5" rx="2.5" transform="rotate(-18 14 15)" {...s} />
+        </>
+      )}
+      {category === 'extras' && (
+        <>
+          <Circle cx="12" cy="12" r="8.5" {...s} />
+          <Path d="M12 8v8M8 12h8" {...s} />
         </>
       )}
       {category === 'water' && (

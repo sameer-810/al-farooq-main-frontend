@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton } from '../../components/AppButton';
@@ -31,7 +31,7 @@ import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { duration, ease, nativeDriver } from '../../motion';
 import { useMenuItem } from '../../store/menuStore';
 import { useOrderStore } from '../../store/orderStore';
-import { colors, shadowLifted } from '../../theme';
+import { colors, shadowLifted, themedStyles } from '../../theme';
 import { formatRupees } from '../../utils/format';
 
 function Row({ label, children, inline }: { label: string; children: React.ReactNode; inline?: boolean }) {
@@ -298,7 +298,7 @@ export default function ItemSheet() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   root: {
     flex: 1,
   },
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   art: {
-    backgroundColor: '#F6F6F6',
+    backgroundColor: colors.tile,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -375,4 +375,4 @@ const styles = StyleSheet.create({
   addBtn: {
     marginTop: 4,
   },
-});
+}));

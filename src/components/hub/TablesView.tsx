@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AREAS, AREA_LABEL, type Area, type TableDef } from '../../data/tables';
@@ -8,7 +8,7 @@ import { useLayout } from '../../hooks/useLayout';
 import { useNow } from '../../hooks/useNow';
 import { busyTables, tableOrders, useOrderStore } from '../../store/orderStore';
 import { useTables } from '../../store/settingsStore';
-import { colors, shadowLifted } from '../../theme';
+import { colors, shadowLifted, themedStyles } from '../../theme';
 import { plural } from '../../utils/format';
 import { Segmented } from '../Segmented';
 import { TableCard } from '../TableCard';
@@ -114,7 +114,7 @@ function CountPill({ n, selected }: { n: number; selected: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   flex: {
     flex: 1,
   },
@@ -160,6 +160,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.redTint,
   },
   pillIdle: {
-    backgroundColor: '#F2F2F2',
+    backgroundColor: colors.trackSoft,
   },
-});
+}));
