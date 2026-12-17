@@ -1,20 +1,26 @@
 name: Build with EAS
 
-# Automated APK build using Expo EAS (requires Expo account & linked EAS project).
-# Triggers on every push to main.
-# The APK is at the bottom of the finished run, under Artifacts.
+# Builds the Android app (APK) on Expo's servers after every push to main.
+# Needs the repository secret EXPO_TOKEN.
+# The APK is at the bottom of the finished run, under Artifacts, and on expo.dev.
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: eas-build
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 180
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,22 +29,20 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - name: Create .env
-        run: echo "EXPO_PUBLIC_API_URL=https://al-farooq-pos-backend-uck2.onrender.com" > .env
       - name: Install EAS CLI
-        run: npm install -g eas-cli
-      - name: Build Android APK via EAS
-        run: eas build --platform android --non-interactive
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      - name: Download APK
+        run: npm install -g eas-cli@28
+      # Finds the project in the token's Expo account, or creates it the first time.
+      - name: Link the Expo project
+        run: eas init --force --non-interactive
+      - name: Build the APK
+        run: eas build --platform android --profile apk --non-interactive --json > "$RUNNER_TEMP/build.json"
+      - name: Download the APK
         run: |
-          BUILD_ID=$(eas build:list --platform android --limit 1 --json | jq -r '.[0].id')
-          eas build:download --platform android --id $BUILD_ID --path ./app.apk
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          url=$(jq -er '.[0].artifacts.applicationArchiveUrl' "$RUNNER_TEMP/build.json")
+          curl -fL --retry 3 -o al-farooq-pos.apk "$url"
+          unzip -l al-farooq-pos.apk | grep -q AndroidManifest.xml
       - uses: actions/upload-artifact@v4
         with:
           name: al-farooq-app-eas
-          path: app.apk
+          path: al-farooq-pos.apk
           if-no-files-found: error
